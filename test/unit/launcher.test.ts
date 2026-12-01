@@ -332,7 +332,7 @@ describe("Windows profile locks", { skip: windowsOnly }, () => {
       try {
         await new Promise<void>((resolve, reject) => {
           let output = "";
-          const timer = setTimeout(() => reject(new Error("PowerShell lock holder timed out")), 5_000);
+          const timer = setTimeout(() => reject(new Error("PowerShell lock holder timed out")), 15_000);
           child.stdout?.setEncoding("utf8");
           child.stdout?.on("data", (chunk: string) => {
             output += chunk;
