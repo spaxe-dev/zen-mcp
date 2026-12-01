@@ -187,6 +187,21 @@ describe("package manager detection", () => {
     );
     assert.notEqual(code, 0);
   });
+
+  it("returns the exit code from a harmless local test process", async () => {
+    const success = await runInstaller(
+      "node",
+      ["-e", "process.exit(0)"],
+      { stdio: "ignore" }
+    );
+    const failure = await runInstaller(
+      "node",
+      ["-e", "process.exit(17)"],
+      { stdio: "ignore" }
+    );
+    assert.equal(success.code, 0);
+    assert.equal(failure.code, 17);
+  });
 });
 
 describe("installer resolution", () => {

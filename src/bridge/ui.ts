@@ -852,9 +852,19 @@ export class ZenMcpUi {
         this.#updateLabel.textContent = `Updating to ${version}\u2026`;
         this.#updateDismiss.hidden = true;
         return;
-      case "installed":
-        this.#updateLabel.textContent = "Updated. Restart client.";
-        this.#updateLabel.title = `Zen MCP ${notice.latestVersion} is installed. Restart the MCP client to load it.`;
+      case "restart_required":
+        this.#updateLabel.textContent = "Install complete. Restart client.";
+        this.#updateLabel.title = `The package manager completed the install for Zen MCP ${notice.latestVersion}. Restart the MCP client to load it.`;
+        this.#updateLabel.classList.add("muted");
+        return;
+      case "verified":
+        this.#updateLabel.textContent = "Update verified";
+        this.#updateLabel.title = `Zen MCP ${notice.latestVersion} is running and its installed package version matches.`;
+        this.#updateLabel.classList.add("muted");
+        return;
+      case "interrupted":
+        this.#updateLabel.textContent = "Update interrupted";
+        this.#updateLabel.title = notice.message ?? "The install was interrupted. Restart Zen MCP to verify the installed version before trying again.";
         this.#updateLabel.classList.add("muted");
         return;
       case "failed":

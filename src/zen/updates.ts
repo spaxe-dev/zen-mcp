@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
-import { lstatSync, statSync } from "node:fs";
+import { lstatSync, realpathSync, statSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { SERVER_VERSION } from "../shared/brand.js";
 import { atomicWritePrivate, readFileTextBounded } from "../utils/safe-file.js";
 
@@ -15,6 +15,31 @@ export type PackageManager = (typeof PACKAGE_MANAGERS)[number];
 
 const MAX_UPDATE_STATE_BYTES = 64 * 1024;
 const DEFAULT_PATHEXT = [".com", ".exe", ".bat", ".cmd"];
+const INSTALLER_KILL_GRACE_MS = 1_500;
+
+export type UpdateInstallPhase =
+  | "running"
+  | "restart_required"
+  | "cancelled"
+  | "failed"
+  | "interrupted";
+
+export interface InstallerResult {
+  code: number;
+  cancelled: boolean;
+}
+
+export type CompletedUpdateInstallPhase =
+  | "restart_required"
+  | "cancelled"
+  | "failed";
+
+export function completedUpdateInstallPhase(
+  result: InstallerResult
+): CompletedUpdateInstallPhase {
+  if (result.cancelled) return "cancelled";
+  return result.code === 0 ? "restart_required" : "failed";
+}
 
 export function isPackageManager(value: string): value is PackageManager {
   return (PACKAGE_MANAGERS as readonly string[]).includes(value);
@@ -172,9 +197,13 @@ export function detectPackageManager(
 
 export function updateCommand(
   manager: PackageManager,
-  packageName: string = PACKAGE_NAME
+  packageName: string = PACKAGE_NAME,
+  version = "latest"
 ): { command: string; args: string[] } {
-  const spec = `${packageName}@latest`;
+  if (version !== "latest" && !parseVersion(version)) {
+    throw new Error("The requested update version is invalid.");
+  }
+  const spec = `${packageName}@${version}`;
   switch (manager) {
     case "pnpm":
       return { command: "pnpm", args: ["add", "-g", spec] };
@@ -256,11 +285,91 @@ export function resolveInstallerExecutable(
 export function runInstaller(
   command: string,
   args: string[],
-  options: { stdio?: "inherit" | "ignore" } = {}
-): Promise<number> {
-  return new Promise((resolveCode) => {
+  options: { stdio?: "inherit" | "ignore"; signal?: AbortSignal } = {}
+): Promise<InstallerResult> {
+  return new Promise((resolveResult) => {
     const stdio = options.stdio ?? "inherit";
+    const signal = options.signal;
     let child: ReturnType<typeof spawn>;
+    let killTimer: NodeJS.Timeout | null = null;
+    let settled = false;
+    const finish = (code: number, cancelled = signal?.aborted === true) => {
+      if (settled) return;
+      settled = true;
+      if (killTimer) clearTimeout(killTimer);
+      signal?.removeEventListener("abort", abort);
+      resolveResult({ code, cancelled });
+    };
+    const forceKillTree = () => {
+      if (!child?.pid) return;
+      if (process.platform === "win32") {
+        const taskkill = join(
+          process.env.SystemRoot ?? "C:\\Windows",
+          "System32",
+          "taskkill.exe"
+        );
+        try {
+          const killer = spawn(
+            taskkill,
+            ["/pid", String(child.pid), "/t", "/f"],
+            {
+              stdio: "ignore",
+              windowsHide: true,
+            }
+          );
+          killer.on("error", () => child.kill());
+          killer.on("close", (code) => {
+            if (code !== 0) child.kill();
+          });
+        } catch {
+          child.kill();
+          return;
+        }
+      } else {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          child.kill("SIGKILL");
+        }
+      }
+    };
+    const killTree = () => {
+      if (!child?.pid) return;
+      if (process.platform === "win32") {
+        const taskkill = join(
+          process.env.SystemRoot ?? "C:\\Windows",
+          "System32",
+          "taskkill.exe"
+        );
+        let killer: ReturnType<typeof spawn> | null = null;
+        try {
+          killer = spawn(taskkill, ["/pid", String(child.pid), "/t"], {
+            stdio: "ignore",
+            windowsHide: true,
+          });
+        } catch {
+          child.kill();
+        }
+        if (killer) {
+          killer.on("error", () => child.kill());
+        }
+      } else {
+        try {
+          process.kill(-child.pid, "SIGTERM");
+        } catch {
+          child.kill("SIGTERM");
+        }
+      }
+      killTimer = setTimeout(() => {
+        forceKillTree();
+      }, INSTALLER_KILL_GRACE_MS);
+      killTimer.unref();
+    };
+    const abort = () => killTree();
+    if (signal?.aborted) {
+      finish(1, true);
+      return;
+    }
     try {
       if (process.platform === "win32") {
         // Resolve first: cmd.exe searches the cwd before PATH.
@@ -269,7 +378,7 @@ export function runInstaller(
           console.error(
             `Could not find ${command} on PATH outside the working directory.`
           );
-          resolveCode(1);
+          finish(1);
           return;
         }
         const comspec = isAbsolute(process.env.ComSpec ?? "")
@@ -285,28 +394,97 @@ export function runInstaller(
             cwd: homedir(),
             env: { ...process.env, NoDefaultCurrentDirectoryInExePath: "1" },
             windowsVerbatimArguments: true,
+            windowsHide: true,
           }
         );
       } else {
-        child = spawn(command, args, { stdio });
+        child = spawn(command, args, { stdio, detached: true });
       }
     } catch {
-      resolveCode(1);
+      finish(1);
       return;
     }
-    child.on("error", () => resolveCode(1));
-    child.on("close", (code) => resolveCode(code ?? 1));
+    signal?.addEventListener("abort", abort, { once: true });
+    if (signal?.aborted) abort();
+    child.on("error", () => finish(1));
+    child.on("close", (code) => finish(code ?? 1));
   });
 }
 
 export interface UpdatePromptState {
   /** The newest release the user has already been prompted about. */
   promptedVersion?: string;
+  /** An install intent kept until a restarted process verifies both versions. */
+  pendingInstall?: { version: string; phase: UpdateInstallPhase };
+}
+
+export function readInstalledPackageVersion(
+  entrypoint: string
+): string | null {
+  try {
+    let directory = dirname(realpathSync(entrypoint));
+    for (let depth = 0; depth < 8; depth += 1) {
+      try {
+        const metadata = JSON.parse(
+          readFileTextBounded(join(directory, "package.json"), 64 * 1024)
+        ) as { name?: unknown; version?: unknown };
+        if (
+          metadata.name === PACKAGE_NAME &&
+          typeof metadata.version === "string" &&
+          parseVersion(metadata.version)
+        ) {
+          return metadata.version;
+        }
+      } catch {
+        // Keep walking toward the package root.
+      }
+      const parent = dirname(directory);
+      if (parent === directory) break;
+      directory = parent;
+    }
+  } catch {
+    // Entry point can be missing for embedded/test invocations.
+  }
+  return null;
+}
+
+export function reconcilePendingUpdate(
+  state: UpdatePromptState,
+  runningVersion: string,
+  installedPackageVersion: string | null
+): {
+  state: UpdatePromptState;
+  outcome: "verified" | "interrupted" | null;
+  expectedVersion?: string;
+} {
+  const pending = state.pendingInstall;
+  if (!pending) return { state, outcome: null };
+  if (
+    pending.phase !== "running" &&
+    runningVersion === pending.version &&
+    installedPackageVersion === pending.version
+  ) {
+    const { pendingInstall: _completed, ...next } = state;
+    return {
+      state: next,
+      outcome: "verified",
+      expectedVersion: pending.version,
+    };
+  }
+  return {
+    state: {
+      ...state,
+      pendingInstall: { ...pending, phase: "interrupted" },
+    },
+    outcome: "interrupted",
+    expectedVersion: pending.version,
+  };
 }
 
 /**
  * The prompt is shown once per release; after that the banner keeps only the
  * small icon. A missing or unreadable state file counts as "not prompted".
+ * A valid pending install is retained so startup can verify or recover it.
  */
 export function readUpdatePromptState(path: string): UpdatePromptState {
   try {
@@ -317,9 +495,33 @@ export function readUpdatePromptState(path: string): UpdatePromptState {
     ) as {
       promptedVersion?: unknown;
     };
-    return typeof body?.promptedVersion === "string"
-      ? { promptedVersion: body.promptedVersion }
-      : {};
+    const state: UpdatePromptState = {};
+    if (typeof body?.promptedVersion === "string") {
+      state.promptedVersion = body.promptedVersion;
+    }
+    const pending = (body as { pendingInstall?: unknown })?.pendingInstall;
+    if (pending && typeof pending === "object") {
+      const value = pending as { version?: unknown; phase?: unknown };
+      const phases = [
+        "running",
+        "restart_required",
+        "cancelled",
+        "failed",
+        "interrupted",
+      ];
+      if (
+        typeof value.version === "string" &&
+        parseVersion(value.version) &&
+        typeof value.phase === "string" &&
+        phases.includes(value.phase)
+      ) {
+        state.pendingInstall = {
+          version: value.version,
+          phase: value.phase as UpdateInstallPhase,
+        };
+      }
+    }
+    return state;
   } catch {
     return {};
   }
@@ -328,11 +530,13 @@ export function readUpdatePromptState(path: string): UpdatePromptState {
 export function writeUpdatePromptState(
   path: string,
   state: UpdatePromptState
-): void {
+): boolean {
   try {
     atomicWritePrivate(path, JSON.stringify(state));
+    return true;
   } catch {
-    // Losing this hint only means the prompt may show again next session.
+    // Prompt hints are best effort. Install callers must check the return value.
+    return false;
   }
 }
 
