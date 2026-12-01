@@ -223,6 +223,9 @@ Ask your client something like:
 
 The agent can create the space, open the PRs in the background, read them, and show a notification card that jumps to the space.
 
+For a short, repeatable walkthrough of the install, consent, background research,
+and evidence flow, see the [60–90 second demo script](docs/demo-script.md).
+
 ## Use a dedicated profile
 
 The default is a dedicated agent profile under the data directory, separate from your everyday Zen profile. It starts with no cookies, logins, or history from normal browsing.
