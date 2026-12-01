@@ -17,32 +17,32 @@ the pages that load and the agent's MCP client. Do not stage fake output.
 
 ## Timed walkthrough
 
-**0:00–0:12 — Establish the boundary**  
+### 0:00–0:12 — Establish the boundary
 Show the project name and run `zen-mcp doctor` in a terminal. Say: “Zen MCP is
 an MCP server for Zen Browser. It starts and owns a separate browser profile;
 it does not attach to my everyday Zen window.”
 
-**0:12–0:25 — Connect and consent**  
+### 0:12–0:25 — Connect and consent
 Show the configured MCP server in the client. Make the first browser-backed
 request and show the real Zen approval card. Approve the session. Say: “The
 first browser call waits for my approval. This approval lasts for this server
 process.”
 
-**0:25–0:48 — Background research**  
+### 0:25–0:48 — Background research
 Ask the agent: “Create a space named ‘MCP docs comparison’. Open these three
 public documentation URLs in background tabs, compare how each explains
 tool/server setup, and keep the current tab selected: [provide three URLs].”
 Show the actual space and tabs in Zen, then the live comparison. If the client
 or server selects a tab, do not claim it remained selected.
 
-**0:48–1:08 — Check a claim**  
+### 0:48–1:08 — Check a claim
 Ask: “Pick one concrete claim from each page, quote the exact text you read,
 and verify those quotes with Zen MCP evidence. Mark anything that does not
 verify as unresolved.” Show the actual evidence result and any confidence or
 failure status. Explain that matching confirms the page contains the passage;
 it does not prove that the statement is true or current.
 
-**1:08–1:22 — Leave control visible**  
+### 1:08–1:22 — Leave control visible
 Show the Pause control in the Zen banner and say: “I can pause subsequent
 browser work here.” End with the real comparison and its sources, including
 any missing or unverified evidence. Do not imply that Pause cancels a command
