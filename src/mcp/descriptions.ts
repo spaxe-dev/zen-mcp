@@ -97,6 +97,10 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
     "List questions still open in Zen and recently answered ones. Use it after zen_ask returns pending or deferred, or to collect a late reply.",
   zen_notify:
     "Show a small activity card in Zen. With `space`, it gets a button that takes the user there, which is the handover for a finished background job.",
+  zen_workflows:
+    "List saved workflow checkpoints or read one by id. Step states are agent-reported; an in-flight step after interruption is recovery_required and is never replayed automatically.",
+  zen_workflow_save:
+    "Create or checkpoint a bounded declarative workflow plan. It stores allowlisted MCP step names, dependencies, statuses and safe Space/research/session references, never step arguments or page data. Updating requires the current revision.",
   zen_session_save:
     "Snapshot the window's spaces, tabs, folders, pins and essentials as a named session. Use it before a cleanup or risky restore.",
   zen_session_list:

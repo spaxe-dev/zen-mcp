@@ -65,6 +65,8 @@ const RESEARCH_TOOLS = [
 const CORE_ONLY_TOOLS = [
   "zen_ask",
   "zen_answers",
+  "zen_workflows",
+  "zen_workflow_save",
   "zen_launch",
   "zen_space_switch",
   "zen_tabs_close",
@@ -155,6 +157,8 @@ const CATEGORY_BY_TOOL: Record<string, ToolCategory> = {
   zen_events: "coordination",
   zen_ask: "coordination",
   zen_answers: "coordination",
+  zen_workflows: "coordination",
+  zen_workflow_save: "coordination",
   zen_notify: "coordination",
   zen_watch_add: "coordination",
   zen_watch_list: "coordination",
@@ -191,6 +195,8 @@ const KEYWORDS_BY_TOOL: Record<string, readonly string[]> = {
   zen_watch_add: ["monitor", "change", "alert"],
   zen_tools_search: ["discover", "catalogue", "catalog", "capabilities", "help"],
   zen_tools_use: ["invoke", "gateway", "hidden", "publish"],
+  zen_workflows: ["workflow", "checkpoint", "resume", "orchestration", "progress"],
+  zen_workflow_save: ["workflow", "checkpoint", "resume", "dependencies", "cancel"],
 };
 
 export const ALL_TOOL_NAMES: readonly string[] = [

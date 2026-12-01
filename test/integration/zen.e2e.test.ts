@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
 import { after, before, describe, it } from "node:test";
 import { join } from "node:path";
+import { createPolicy } from "../../src/shared/policy.js";
+import { loadPolicySnapshot } from "../../src/shared/policy-file.js";
+import { serializePolicy } from "../../src/shared/policy-schema.js";
 import type { AskResult } from "../../src/shared/protocol.js";
 import {
   terminateZenProcess,
@@ -112,9 +116,15 @@ describe(
 
     before(async () => {
       page = await startPageServer(PAGE);
+      const config = testConfig();
+      const policyPath = join(testProfilePath(), "policy.json");
+      const policy = createPolicy({ mode: "permissive" });
+      writeFileSync(policyPath, serializePolicy(policy), "utf8");
       runtime = new ZenRuntime({
-        config: testConfig(),
+        config,
         bridgeScriptPath: join(process.cwd(), "dist", "bridge.js"),
+        policySnapshot: loadPolicySnapshot({ file: policyPath, legacy: config }),
+        policyPath,
       });
       await runtime.start();
       await runtime.connect({ allowLaunch: true });
