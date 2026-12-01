@@ -6,7 +6,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, posix, win32 } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { configFilePath, loadConfig, saveConfig } from "../../src/config.js";
 
@@ -36,6 +36,32 @@ describe("config", () => {
   before(() => {
     process.env.ZEN_MCP_CONFIG = configPath;
     for (const name of OVERRIDE_ENV) delete process.env[name];
+  });
+
+  it("uses the platform's standard config directory", () => {
+    assert.equal(
+      configFilePath("win32", {}, "C:\\Users\\tester"),
+      win32.join("C:\\Users\\tester", "AppData", "Roaming", "zen-mcp", "config.json")
+    );
+    assert.equal(
+      configFilePath("darwin", {}, "/Users/tester"),
+      posix.join("/Users/tester", ".config", "zen-mcp", "config.json")
+    );
+    assert.equal(
+      configFilePath("linux", { XDG_CONFIG_HOME: "/tmp/config" }, "/home/tester"),
+      posix.join("/tmp/config", "zen-mcp", "config.json")
+    );
+  });
+
+  it("uses APPDATA on Windows and honors explicit config overrides", () => {
+    assert.equal(
+      configFilePath("win32", { APPDATA: "D:\\Roaming" }, "C:\\Users\\tester"),
+      win32.join("D:\\Roaming", "zen-mcp", "config.json")
+    );
+    assert.equal(
+      configFilePath("linux", { ZEN_MCP_CONFIG: "/tmp/custom.json" }, "/home/tester"),
+      "/tmp/custom.json"
+    );
   });
 
   after(() => {

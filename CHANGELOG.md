@@ -67,6 +67,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Windows config lookup now falls back to the standard roaming AppData
+  directory when `APPDATA` is unset, matching the documented config location.
 - Corrected the documented version drift in `docs/handoff/surface.md` and
   `AGENTS.md`, which still described 0.6.0 while the package and registry are
   at 0.6.3.

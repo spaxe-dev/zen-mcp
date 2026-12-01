@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix, win32 } from "node:path";
 import {
   atomicWritePrivate,
   readFileTextBounded,
@@ -66,16 +66,17 @@ export const DEFAULT_CONFIG: ZenMcpConfig = {
   toolSurface: "research",
 };
 
-export function configFilePath(): string {
-  if (process.env.ZEN_MCP_CONFIG) {
-    return process.env.ZEN_MCP_CONFIG;
-  }
-  const appData =
-    process.env.APPDATA ??
-    (process.env.XDG_CONFIG_HOME
-      ? process.env.XDG_CONFIG_HOME
-      : join(homedir(), ".config"));
-  return join(appData, "zen-mcp", "config.json");
+export function configFilePath(
+  platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+  home = homedir()
+): string {
+  if (env.ZEN_MCP_CONFIG) return env.ZEN_MCP_CONFIG;
+  const pathJoin = platform === "win32" ? win32.join : posix.join;
+  const appData = platform === "win32"
+    ? env.APPDATA ?? pathJoin(home, "AppData", "Roaming")
+    : env.XDG_CONFIG_HOME ?? pathJoin(home, ".config");
+  return pathJoin(appData, "zen-mcp", "config.json");
 }
 
 export function dataDirPath(): string {
