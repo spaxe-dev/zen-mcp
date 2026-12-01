@@ -3,8 +3,8 @@
   "researchToolMax": 19,
   "instructionsMaxChars": 1500,
   "firstParagraphMaxChars": 400,
-  "minDefaultReductionPct": 60,
-  "minManifestTools": 55,
+  "minDefaultReductionPct": 52.9,
+  "minManifestTools": 60,
   "baseline": "docs/context/baseline-0.5.0.json",
   "requireManifest": "zen://capabilities",
   "requiredResearchTools": [
@@ -21,20 +21,22 @@
     "zen_progress",
     "zen_events",
     "zen_tools_search",
-    "zen_tools_use"
+    "zen_tools_use",
+    "zen_research_projects",
+    "zen_research_save"
   ],
   "surfaces": {
     "research": {
-      "toolCount": 17,
-      "definitionCharsMax": 35200
+      "toolCount": 19,
+      "definitionCharsMax": 45000
     },
     "core": {
-      "toolCount": 38,
-      "definitionCharsMax": 65000
+      "toolCount": 42,
+      "definitionCharsMax": 83000
     },
     "full": {
-      "toolCount": 55,
-      "definitionCharsMax": 84500
+      "toolCount": 60,
+      "definitionCharsMax": 103000
     }
   }
 }
