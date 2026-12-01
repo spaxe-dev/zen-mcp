@@ -40,6 +40,9 @@ The browser Zen MCP started was closed. The server stays unapproved for the rest
 **A tool fails with `paused`**
 Someone pressed **Pause** in the Zen banner. The browser is blocked until **Resume** is pressed. This is not a retryable error; wait for the user. A command that was already running may still finish in Zen, but its result is discarded.
 
+**A tool fails with `recovery_required`**
+Zen MCP lost its Marionette session and discarded the old connection. It never re-attaches to that session. Check the structured `recovery` fields. If `processAlive` is `alive` or `unknown`, close the previous agent browser normally and call `zen_launch` again. Zen MCP will not terminate a process whose identity or exit it cannot verify. If `processAlive` is `exited`, call `zen_launch` to start a fresh owned browser. Ordinary browser tools do not start the replacement. If `zen_launch` still returns `recovery_required`, keep the old browser closed and collect `zen-mcp status`, `zen-mcp doctor`, and the server's stderr logs for diagnosis.
+
 **"The Zen profile at ... is already open in another browser"**
 The configured profile is locked by a running Zen. Quit that instance, or use the dedicated agent profile. This check happens before spawning, so it fails immediately instead of waiting for a Marionette timeout.
 
@@ -117,7 +120,7 @@ Resources return errors as JSON instead of failing the request. The message desc
 - Zen's internal workspace and folder APIs can change between releases. Pin a Zen version if a newer build breaks spaces; the error names the failing call.
 - Marionette is fixed at port 2828 in current Zen builds, so there is one agent browser per machine. Two Zen MCP servers cannot share it.
 - The startup race before lockdown cannot be eliminated while Marionette has no authentication. The server detects it and fails closed.
-- A browser whose Marionette session is lost cannot be re-attached, because the listener stays shut. Quit it and start a new one.
+- A browser whose Marionette session is lost cannot be re-attached, because the listener stays shut. Recovery starts a new owned browser only after Zen MCP verifies that the previous process exited. If the process is still running or its exit is unknown, close the previous agent browser normally and call `zen_launch` again. The live suite does not test warm-profile recovery.
 - Shutdown runs on `stop`, `SIGINT`, `SIGTERM`, and a closed stdio transport. It does not run on a crash or `SIGKILL`, so the owned browser can stay open after an abnormal exit.
 - Evidence Mode searches rendered DOM text, not pixels. It does not reach iframes, open shadow roots, images, canvas, SVG, or form controls. Frame text is available through `zen_read_page` with `framePath`. Hidden, clipped, or off-screen passages are not indexed.
 - Evidence only sees the current DOM. Infinite-scroll content and content behind interaction are invisible until loaded.

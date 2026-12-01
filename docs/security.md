@@ -92,7 +92,7 @@ Phase 1 evaluates at the MCP tool boundary. Calls identified only by `tabId` (re
 
 One normalizer is shared by the MCP guard, the runtime, and the bridge. Inputs without a scheme are treated as `https`. `zen_tabs_open` accepts `http(s)` and `about:` URLs; Glance previews and both Evidence tools accept only `http(s)`. With an empty allowlist these are all permitted. With a non-empty allowlist, every URL is matched by host, so an `about:` URL is rejected along with any other non-`http(s)` scheme.
 
-The domain allowlist matches a host exactly or as a subdomain on a label boundary, and is checked before tabs open, Glance, evidence, watches, session restores, and template applies. Page actions check the tab URL, the target frame URL, an anchor's `href`, and the tab URL again after the action. Frame reads and listings also apply the allowlist, so a frame outside it is never listed, read, or driven. Glance resolves the selected tab's current URL, requires `http(s)`, and checks the allowlist before the preview loads, so a privileged or off-list tab is refused before any load starts. The preview uses a content principal for that URL rather than the system principal. After it opens, the bridge reads the URL the preview actually committed; a redirect that lands outside the allowlist closes the preview and fails the call. A later location change on the glance is watched too, and a preview that leaves the allowlist is closed. The tab URL is checked again immediately after `zen_tabs_open` returns, and a tab that landed outside the list is closed. A slow script or meta redirect after that check can still move the tab; reads recheck the URL before returning content. An empty list allows every domain; a list whose entries all normalize away denies everything. Sessions and templates are sanitized and capped before use.
+The domain allowlist matches a host exactly or as a subdomain on a label boundary, and is checked before tabs open, Glance, evidence, watches, session restores, and template applies. Page actions check the tab URL, the target frame URL, an anchor's `href`, and the tab URL again after the action. Frame reads and listings also apply the allowlist, so a frame outside it is never listed, read, or driven. Bridge operations refresh policy before execution and again before postflight filtering or returning results. This prevents page data from being returned using a snapshot that became stale during the handler. It does not roll back a click, typed value, navigation, or other side effect that already committed before revocation was observed. Glance resolves the selected tab's current URL, requires `http(s)`, and checks the allowlist before the preview loads, so a privileged or off-list tab is refused before any load starts. The preview uses a content principal for that URL rather than the system principal. After it opens, the bridge reads the URL the preview actually committed; a redirect that lands outside the allowlist closes the preview and fails the call. A later location change on the glance is watched too, and a preview that leaves the allowlist is closed. The tab URL is checked again immediately after `zen_tabs_open` returns, and a tab that landed outside the list is closed. A slow script or meta redirect after that check can still move the tab; reads recheck the URL before returning content. An empty list allows every domain; a list whose entries all normalize away denies everything. Sessions and templates are sanitized and capped before use.
 
 ### Reads
 
@@ -149,24 +149,43 @@ The log separates execution from result. `executed` is `true` when the handler r
 
 Argument summaries are bounded by depth (3) and array length (20). URLs keep only scheme, host, and path; queries, fragments, and credentials are removed. Long strings and sensitive arguments such as quotes, questions, answers, queries, and page text become a length and SHA-256 digest. If the summarized argument JSON is still larger than 2,048 characters, the log stores `{ truncated, size, preview }`; the preview can contain up to about 1,950 characters of the already summarized JSON. Audit redaction reduces exposure but is not a guarantee that no argument text is ever stored.
 
-The file is owner-only where POSIX modes apply, rotates at 5 MB with one backup, and a write failure is reported to stderr once without failing the tool call.
+The file is owner-only where POSIX modes apply, rotates at 5 MB with one backup, and is opened without following a final-component symlink where the platform supports `O_NOFOLLOW`. The writer checks that the opened file and path still identify the same regular file, completes append writes, and flushes them before reporting success. This protects against accidental path substitution and some unprivileged races; it does not make a same-user log tamper-proof. Rotation and one-backup retention can discard older history.
+
+For guarded tools and resources, the server must durably append a redacted `started` record before invoking the handler or returning the resource. If that preflight audit write fails, the operation is not started and an `audit_unavailable` error is returned. A `completed` record follows the operation. If completion logging fails, the already-executed result is returned; the durable `started` record indicates that an outcome may be missing. This avoids claiming an operation was logged as completed when it was not, while acknowledging that post-commit audit failure cannot undo browser activity. Schema-invalid MCP tool calls are recorded separately by the protocol wrapper.
+
+There is no cryptographic integrity chain or remote audit sink. A local actor with the user's filesystem privileges can edit, replace, truncate, or remove the log and its backup. Audit records are operational evidence, not a tamper-proof security ledger.
 
 Sessions and templates are written atomically with owner-only permissions. The directory is created `0700`, files `0600`, writes use a random `O_EXCL` temp file followed by rename, and a symlink at the target is refused rather than followed. Windows does not apply POSIX mode bits the same way, so the permission guarantee there is best effort.
 
 ### Resources
 
-MCP resources are not tool calls. They bypass the MCP guard, so they are not filtered by the capability policy, `readOnly` or `allowedDomains`. Each read is written to the audit log as `resource:<uri>` without arguments. Resources backed by live browser state still go through the bridge, so consent and Pause apply. `zen://questions` reports server-side state and remains readable while paused. Errors are returned as a JSON payload with an `error` string instead of failing the resource request.
+MCP resources are not tool calls. They bypass the MCP tool guard, so they are not filtered by the capability policy, `readOnly` or `allowedDomains` at that layer. Each read is audited before and after as `resource:<uri>` without arguments; failure to write the start record prevents the read. Resources backed by live browser state still go through the bridge, so browser-side policy, consent and Pause apply. `zen://questions` reports server-side state and remains readable while paused. Errors are returned as a JSON payload with an `error` string instead of failing the resource request.
+
+### Policy authority and local files
+
+The policy file is an authorization input, not an authenticated user decision. Revision numbers and digests detect rollback or same-revision rewrites relative to a running browser's accepted state; they do not prove who authorized a new higher revision. Policy writes are exposed only through explicit local CLI commands, not MCP tools, resources, or bridge operations. A compromised MCP client therefore cannot grant itself permissions through the supported protocol. A process running as the same OS user can still invoke local commands or replace user-writable files. Defending against that actor requires a separate OS trust boundary or user-controlled trust anchor, neither of which this application currently supplies.
+
+The browser reader re-reads the bounded policy text at request refresh and compares the content, not only file size and modification time. The bridge retains the highest accepted revision and digest across invalid-policy intervals; an invalid or missing file denies access, and a later lower revision cannot roll back the running bridge. This is process-lifetime rollback detection only: a fresh browser process has no independent trusted checkpoint.
+
+The shared policy reader opens a regular file once, refuses final-component symlinks where supported, checks identity and reads at most the configured bound. The policy writer uses an exclusive lock and atomic replacement. It fails closed whenever a lock already exists; an operator must establish that no writer remains before removing a stale lock. This avoids unsafe automatic stale-lock takeover but can require manual recovery after a crash. Final path checks do not secure every parent directory against a process with equivalent OS privileges. Windows ACLs, junction behavior, rename durability and POSIX ownership semantics are platform-dependent and are not interchangeable guarantees.
+
+### Bridge connections and ownership
+
+The bridge is a loopback WebSocket service authenticated with a per-launch secret and challenge/response HMAC. Authentication proves possession of the launch secret; it does not grant policy capabilities, bypass consent, or override Pause. Unknown message types and malformed/binary messages are rejected, and the number of unauthenticated pending handshakes is bounded. The listener does not currently validate WebSocket `Origin`; unauthenticated pages may consume some bounded handshake resources if they discover the ephemeral port, but cannot authenticate without the secret. This compatibility-sensitive boundary remains a reviewed limitation.
+
+Zen MCP supports one owned server per browser profile/Marionette endpoint. A second independent server is rejected by ownership/port checks; multiple independent MCP clients are not multiplexed through a broker and have not been shown to receive isolated browser state. Browser windows connected to one server share its policy and control plane. Do not interpret this as per-client authorization or private tab ownership.
 
 ## What a local process can and cannot do
 
-A local process running as the same user, which is the realistic attacker model, can:
+A local process running as the same user can:
 
 - race for a Marionette session in the short window between browser start and lockdown, because Marionette has no authentication. The server detects a competing session, refuses to continue, and shuts the browser it started.
 - connect to the bridge port. Without the per-launch key it cannot complete the mutual handshake, so it cannot issue bridge requests.
 - read process memory, inspect arguments, or attach a debugger, and read the owner-only data directory. No local harness can prevent this.
+- invoke the explicit policy CLI or modify/replace policy, audit, session, and template files that are writable by that user. Revisions, digests, atomic writes, and file modes do not authenticate the user's intent against an equivalent-privilege process.
 - cause denial of service, for example by holding the Marionette port or killing the browser process.
 
-It cannot:
+The supported MCP client surface cannot:
 
 - attach a second Marionette session after lockdown, or make the server attach to a browser it did not start.
 - drive the bridge without the key, replay an earlier handshake, or send commands before authenticating.
@@ -182,6 +201,7 @@ It cannot:
 - Page text read by the agent is sent to whatever model provider the MCP client uses.
 - Using the normal profile exposes signed-in pages to the agent and to that provider.
 - A redirect that happens after the immediate post-open allowlist check can move a tab outside the list until the next read or action rechecks it.
+- A policy revocation cannot undo a click, typed value, navigation, or data already delivered before the browser observes the new policy. Checks reduce the race window but do not make irreversible browser actions transactional.
 - A click or typed input is a real browser event. The allowlist checks the tab URL, the frame URL, and the link target, but an in-page script can submit a form, start a download, open a dialog, or navigate somewhere else after the action. Read-only mode and Pause are the controls that remove this capability entirely.
 - A complex or hostile page can still show misleading content to the model, even though it cannot gain new browser capabilities.
 - A compromised account, a debugger, or a hostile extension with existing privileges is outside what this project can defend against. See [SECURITY.md](../SECURITY.md) for scope.

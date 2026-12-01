@@ -6,7 +6,63 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- The update banner now says the install completed and a client restart is
+  required. It no longer labels the process as updated before a restarted
+  server has loaded the new version.
+- Update recovery now checks the restarted build and installed package version
+  against the requested release. It reports verified or interrupted installs
+  explicitly and does not offer an automatic retry after interruption.
+
 ### Added
+
+- Evidence-backed research snapshots with bounded source, claim, quotation and
+  relationship records. `zen_research_save` rechecks quotations using Evidence
+  Mode, tracks quote-match provenance and optimistic revisions; project reads
+  reapply website policy, and explicit deletion requires the current revision.
+- The research brief prompt now guides a complete source collection, evidence
+  verification, synthesis and resumable project workflow.
+- Core now includes a revisioned workflow checkpoint ledger. It validates
+  bounded allowlisted dependency graphs, records agent-reported outcomes and
+  marks interrupted steps for explicit recovery without automatic replay.
+  This milestone stores no step arguments and does not execute or cancel
+  workflows; each operation still uses its existing guarded MCP tool.
+
+- `zen_workspace_handoff` guides a source-backed workflow that reuses or creates
+  a named Space, collects sources in a Folder, saves the session and hands back
+  citations without switching the current view.
+- `zen_session_restore` is cancellable and bounded. It stops before the next
+  Space, tab batch, folder or essential when the request is cancelled or the
+  40 s restore deadline passes, and returns an explicit `outcome`, `partial`,
+  `stopReason`, `skipped`, `inFlight` and the `createdSpaceIds` of Spaces this
+  restore made. Defaults are 16 Spaces, 100 tabs (15-tab batches), 50 folders
+  and 20 essentials; a partial restore is never reported as complete.
+- A lost Marionette session now enters an explicit lifecycle state. Ordinary
+  tools refuse with `recovery_required` until the previous process is known to
+  have exited and `zen_launch` is called explicitly. The runtime keeps only a
+  minimal recovery record (PID, verified process-start identity, profile and
+  launch identity, loss time and reason), discards connection objects and
+  secrets, and never kills an unidentified process to recover.
+- Audit records now carry an `operationId` plus `execution` and `mutation`
+  states. A started operation never receives a terminal `executed:false`, and
+  work that outlives a cancelled request appends a `settled` record with the
+  original `operationId` instead of rewriting history.
+- `zen_space_delete` reports `completed`, `absent_after_timeout`,
+  `pending_unknown`, `unknown`, `not_found` or `failed_before_commit`. A
+  timeout is checked with one read-only `spaces.list` and is never retried;
+  `deleted:true` only means the browser delivered the deletion confirmation.
+- Phase 2.5 hardening: policy rollback detection survives invalid-policy
+  intervals; browser refresh compares bounded policy content instead of only
+  size and modification time; bounded policy reads verify one opened regular
+  file; bridge dispatch refreshes policy after operations before postflight
+  result filtering; stale policy locks are not automatically reclaimed; and the audit
+  writer rejects final symlinks, completes and flushes writes, and records a
+  durable start before guarded work or resource reads.
+- Bridge input handling rejects malformed, binary and unknown messages and
+  bounds unauthenticated pending handshakes. A second independent server for
+  an already-owned profile/Marionette endpoint is rejected by the existing
+  single-owner boundary.
 
 - A capability policy at `policy.json` with four cumulative modes
   (`restricted`, `normal`, `permissive`, `full`), explicit per-capability
@@ -22,8 +78,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `permissive`.
 - `zen-mcp policy show [--json]`, `zen-mcp policy set <capability> allow|deny`,
   `zen-mcp policy mode <mode>` and `zen-mcp policy init`. The CLI shares strict
-  schema and semantic validation, revision-conflict checks, a stale-lock
-  takeover and the atomic owner-only writer. No MCP tool or bridge operation
+  schema and semantic validation, revision-conflict checks, fail-closed
+  existing-lock handling and the atomic owner-only writer. No MCP tool or bridge operation
   can write policy.
 - `policy init` migrates `readOnly` to deny-only restrictions and
   `allowedDomains` to a website default deny plus the normalized allow list,

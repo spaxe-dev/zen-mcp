@@ -53,9 +53,12 @@ private browsing data.
 
 ## Out of scope
 
-- A compromised operating system account, or a process that already runs as
-  the same user with debugger rights. Such a process can read memory and
-  inspect arguments regardless of this project.
+- A process with administrator/root privileges or equivalent OS-user
+  privileges. A same-user process may read memory and arguments, invoke local
+  policy commands, and alter user-writable policy or audit files. File modes,
+  revision numbers, digests and atomic writes do not authenticate that the user
+  authorized those changes. Zen MCP does not defend against administrator or
+  root compromise.
 - A hostile browser extension that already has privileges in Zen.
 - Vulnerabilities inside Zen Browser or Firefox itself. Report those to their
   maintainers; Zen MCP only uses the interfaces they provide.

@@ -22,7 +22,26 @@ was used in a `tokenizer` field: `baseline-0.5.0.json` says
 `js-tiktoken/cl100k_base`, and a freshly generated `current.json` records
 `chars/4 fallback` when the package is absent.
 
-## Before and after
+## Current surface snapshot
+
+The current surface snapshot was generated on 2026-12-01 from version 0.6.3
+at commit `d5d6021`, including the uncommitted Phase 6 and Phase 7 working tree.
+The budget check passed. `docs/context/current.json` contains the per-tool
+details.
+
+| Surface | Tools | Tool definitions | Instructions | Combined | Tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Research | 19 | 43,936 | 1,130 | 45,066 | 11,273 (chars/4 estimate) |
+| Core | 42 | 81,726 | 1,126 | 82,852 | 20,728 (chars/4 estimate) |
+| Full | 60 | 101,220 | 1,126 | 102,346 | 25,609 (chars/4 estimate) |
+
+Research is 56.0% smaller than Full in this snapshot. The tokenizer was
+unavailable for this run, so token values are estimates. The deterministic
+agent evaluation and the scripted task benchmark below do not measure
+real-agent task outcomes. The proposed controlled protocol is in
+[`real-agent-benchmark.md`](real-agent-benchmark.md); it has not been run.
+
+## Historical 0.6.0 before-and-after snapshot
 
 | Surface | Tools | Tool definitions | Instructions | Combined | Tokens (method per row) |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -35,9 +54,9 @@ was used in a `tokenizer` field: `baseline-0.5.0.json` says
   methods, so compare characters, not tokens, across rows.
 - Default reduction against 0.5.0 full: **-62.8% characters**
   (95,852 → 35,636 characters).
-- Research has **17 tools**, inside the 16-19 target, and uses 34,491 of the
-  35,200-character definition budget: 709 characters of headroom. No limit was
-  raised for 0.6.0.
+- That 0.6.0 snapshot had **17 tools** and a 35,200-character definition
+  budget. These figures are historical; the current Phase 6 budget is listed
+  below.
 - Server instructions dropped from **7,453 to 1,145 characters** (-84.6%),
   below the 1,500-character budget.
 - Tool descriptions dropped from **14,144 to 9,256 characters**; the ten
@@ -45,9 +64,8 @@ was used in a `tokenizer` field: `baseline-0.5.0.json` says
 - Output schemas across all tools are **40,908 characters**, below the 42,589
   in 0.5.0 even after adding two discovery tools, completing the action result
   contracts, and declaring the semantic region fields.
-- Core is close to its 65,000-character cap (515 characters of headroom) and
-  Research keeps 709 characters of headroom, so further growth needs a
-  deliberate budget decision rather than a silent description change.
+- The 0.6.0 core and research budgets were close to their limits; those caps
+  were intentionally revised for the Phase 6 saved research workflow.
 - Full remains 100% functional: all 53 original tools still register and are
   reachable, plus `zen_tools_search` and `zen_tools_use`.
 
@@ -70,14 +88,14 @@ largest definitions per surface.
 
 `docs/context/budget.json` pins:
 
-- Research tool count (17) and the 16-19 range.
-- Max definition characters for each surface. Research keeps 709 characters of
-  headroom and core 515, so growth past those caps needs a deliberate update.
+- Research tool count (19) and the 16-19 range.
+- Max definition characters for each surface (45,000 Research, 84,000 Core,
+  104,000 Full).
 - Instructions at or below 1,500 characters.
 - Description first paragraphs at or below 400 characters.
-- Default reduction at or above 60% against the 0.5.0 full baseline.
+- Default reduction at or above 50% against Full.
 - Required research tools and the `zen://capabilities` resource.
-- A 55-tool manifest with a summary, category and surfaces per entry.
+- A 60-tool manifest with a summary, category and surfaces per entry.
 - Name-based discoverability for every tool in the manifest.
 
 CI runs `npm run context:check` after the build on every matrix job. A new tool,

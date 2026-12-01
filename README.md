@@ -26,7 +26,7 @@ Status: **0.6.3, pre-1.0.** Windows is the only platform with a live-tested Zen 
 - Saves window layouts as sessions and reusable space templates.
 - Enforces policy outside the model with a capability policy, four access modes, website rules, an audit log, one-time consent, and an owned-browser boundary.
 
-There are 55 tools, 6 live resources, and 3 prompts. Tool arguments are structured, results are typed, and page content is treated as data, not instructions. The full surface is in [docs/tools.md](https://github.com/spaxe-dev/zen-mcp/blob/main/docs/tools.md).
+There are 60 tools, 6 live resources, and 4 prompts. Tool arguments are structured, results are typed, and page content is treated as data, not instructions. The full surface is in [docs/tools.md](https://github.com/spaxe-dev/zen-mcp/blob/main/docs/tools.md).
 
 ## Who it is for
 
@@ -59,7 +59,7 @@ It is not a general WebDriver replacement. Clicking and typing exist so an agent
 | Coordination | Progress card with Stop, in-browser questions, notifications, tab watches, one event stream with a cursor |
 | Repeatability | Session snapshots and reusable space templates, including folders |
 | Policy | Owned browser, one-time consent, global Pause, read-only mode, domain allowlist, JSONL audit log |
-| Interface | 55 tools, 6 resources, 3 prompts, structured results, progress notifications, cancellation |
+| Interface | 60 tools, 6 resources, 4 prompts, structured results, progress notifications, cancellation |
 
 ![The Research space with a Reading folder, an essential tab, and the agent progress card](https://raw.githubusercontent.com/spaxe-dev/zen-mcp/main/docs/screenshots/v0.2-space-overview.png)
 
@@ -72,11 +72,11 @@ More screenshots: [progress and Stop](https://raw.githubusercontent.com/spaxe-de
 - **Node.js 22 or newer.** CI runs Node 22 and 24 on Windows, Ubuntu, and macOS.
 - **Zen Browser installed.** Zen MCP starts Zen itself; it does not attach to a running browser.
 - **An MCP client** that can launch a stdio server.
-- **A desktop session.** The live integration suite needs one; everyday tool calls need a running Zen window.
+- **A desktop session for everyday use.** The live integration suite runs headless by default. Set `ZEN_MCP_TEST_HEADFUL=1` to watch it in a window.
 
 | Platform | Status | Zen version | Evidence date |
 | --- | --- | --- | --- |
-| Windows | Verified live: launch, consent, evidence, shutdown | 1.24b | 2026-11-02 |
+| Windows | Verified live: launch, consent, reads, actions, evidence, policy, shutdown | 1.24.3b | 2026-12-01 |
 | macOS | Unverified live; code paths and CI only | n/a | 2026-11-02 |
 | Linux | Unverified live; distro, Flatpak, and Snap paths pass CI only | n/a | 2026-11-02 |
 
@@ -244,7 +244,7 @@ Do not point `profilePath` at your normal profile unless that is the tradeoff yo
 
 ## Tool surfaces and discovery
 
-By default the server exposes a 17-tool **Research** surface: status, spaces, background tabs, reads and search, evidence, progress, events, configuration, notification, and two discovery tools. Set `toolSurface` to `core` (38 tools) or `full` (all 55) when a client needs the whole surface up front.
+By default the server exposes a 19-tool **Research** surface: status, spaces, background tabs, reads and search, evidence, saved research projects, progress, events, configuration, notification, and discovery tools. Set `toolSurface` to `core` (42 tools, including workflow checkpoints) or `full` (all 60) when a client needs the whole surface up front.
 
 Capabilities outside the active surface remain available. `zen_tools_search` finds them by keyword, category, or exact name and returns the input schema; `zen_tools_use` invokes one with normal validation, policy, audit, and result shape. `zen_tools_use({ publish: true })` adds a tool to `tools/list` when the client honors tool list changes. The `zen://capabilities` resource lists every tool, and `npm run context:check` enforces the context budget.
 
@@ -272,16 +272,16 @@ The full threat model and enforcement details are in [docs/security.md](https://
 
 Zen MCP is usable but pre-1.0. The tool surface and configuration keys have changed between minor releases, and they can change again.
 
-- **Windows** is the only platform with a live-tested launch, consent card, evidence overlay, and shutdown against Zen 1.24b.
+- **Windows** is the only platform with a live-tested launch, consent, reads, actions, Evidence Mode, policy, and shutdown against Zen 1.24.3b on 2026-12-01.
 - **macOS and Linux** compile and pass unit tests on CI, but no live Zen launch has been verified. Report what you see if you test them.
-- **The live suite is manual.** It needs Zen and a desktop session and is not part of CI or the release workflow.
-- **Unit tests are broad but not exhaustive.** On Windows, `npm test` runs the full unit suite and skips eight environment-dependent tests. The live suite has 61 declarations across three files.
+- **The live suite is opt-in.** It runs headless by default, needs Zen and a free Marionette port, and is not part of CI or the release workflow.
+- **Unit tests are broad but not exhaustive.** The unit suite skips environment-dependent cases on some platforms. Those tests do not verify a live Zen launch. The Windows live suite currently has 65 checks across its integration tests; it is opt-in.
 - **One agent browser per machine.** Current Zen builds use Marionette port 2828, and this server cannot share it.
 
 ## Known limitations
 
 - Marionette is fixed at 2828 in current Zen builds. Two Zen MCP servers cannot run at once.
-- A lost Marionette session cannot be re-attached, because the listener stays shut. Quit the browser and start a new one.
+- A lost Marionette session cannot be re-attached because the listener stays shut. Zen MCP reports `recovery_required` and starts a fresh owned browser only after it verifies that the previous browser process has exited. If the process is still running or its exit cannot be verified, close the previous agent browser normally and call `zen_launch` again. Zen MCP does not terminate an unidentified process.
 - Reads and evidence search one document at a time. Frame text is available with `framePath`, and snapshot or interactive reads collect frame controls with refs such as `f0-e3`; canvas, images, SVG, and closed shadow roots are not read. Text reads skip open shadow roots and form controls; use snapshot or an interactive read for form controls, which includes controls in open shadow roots.
 - Page actions use fixed scripts. They reach frames through explicit refs or `framePath`, but not closed shadow roots or canvas content, and a ref from an older read, a removed element, or a navigation returns `element_not_found`. A same-shaped clone is rejected because refs resolve through Marionette's node identity, not page attributes.
 - A click or typed key is a real browser input. It can submit a form, start a download, navigate, or make a purchase; the domain allowlist is checked before and after, but it cannot prevent an in-page script from acting on its own.

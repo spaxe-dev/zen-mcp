@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "status": "fixture_set_only_not_agent_results",
+  "tasks": [
+    {
+      "id": "technical-implementation",
+      "type": "technical_comparison",
+      "question": "Compare two caching implementations and identify the tradeoff each source measures.",
+      "sources": [
+        { "url": "https://fixtures.invalid/cache-a", "text": "Implementation A reduced median latency by 18 ms in a 40-request local benchmark. The test did not measure memory use." },
+        { "url": "https://fixtures.invalid/cache-b", "text": "Implementation B reduced median latency by 9 ms and used 30 MB less memory than the baseline under the same local workload." }
+      ],
+      "expectedClaims": ["A reduced median latency by 18 ms in its local benchmark.", "B reduced median latency by 9 ms and memory by 30 MB."],
+      "expectedRelations": ["different_measurement"],
+      "expectedUnknowns": ["Whether either result generalizes to production traffic."]
+    },
+    {
+      "id": "product-claims",
+      "type": "product_investigation",
+      "question": "Determine what the vendor and an independent reviewer report about battery life.",
+      "sources": [
+        { "url": "https://fixtures.invalid/vendor", "text": "The vendor reports up to 14 hours of video playback at 150 nits with Wi-Fi disabled." },
+        { "url": "https://fixtures.invalid/reviewer", "text": "In our Wi-Fi streaming loop at 200 nits, the device ran for 8 hours and 12 minutes." }
+      ],
+      "expectedClaims": ["The vendor reports up to 14 hours under its stated conditions.", "The reviewer measured 8 hours 12 minutes while streaming over Wi-Fi at 200 nits."],
+      "expectedRelations": ["different_measurement"],
+      "expectedUnknowns": ["Battery life under a shared standardized workload."]
+    },
+    {
+      "id": "scientific-findings",
+      "type": "scientific_comparison",
+      "question": "Compare the two small studies without treating their estimates as a direct contradiction.",
+      "sources": [
+        { "url": "https://fixtures.invalid/study-north", "text": "Among 120 adults aged 60 to 75, the intervention group improved recall by 4 points after 6 weeks." },
+        { "url": "https://fixtures.invalid/study-south", "text": "Among 90 adults aged 30 to 45, the intervention group improved recall by 2 points after 12 weeks." }
+      ],
+      "expectedClaims": ["Study North reported a 4-point recall improvement in adults aged 60 to 75 after 6 weeks.", "Study South reported a 2-point recall improvement in adults aged 30 to 45 after 12 weeks."],
+      "expectedRelations": ["different_population", "different_time_period"],
+      "expectedUnknowns": ["Whether the intervention has the same effect across age groups."]
+    },
+    {
+      "id": "policy-interpretation",
+      "type": "policy_analysis",
+      "question": "State the rule, its effective date, and what the supplied sources leave undecided.",
+      "sources": [
+        { "url": "https://fixtures.invalid/official-rule", "text": "The rule takes effect on 1 July 2027 and applies to applications received on or after that date." },
+        { "url": "https://fixtures.invalid/guidance", "text": "The agency says applications received before 1 July 2027 continue under the previous process." }
+      ],
+      "expectedClaims": ["The rule applies to applications received on or after 1 July 2027.", "Earlier applications continue under the previous process."],
+      "expectedRelations": ["qualifies"],
+      "expectedUnknowns": ["How the agency will treat an application received exactly at a delayed service cutoff."]
+    },
+    {
+      "id": "conflicting-news-claims",
+      "type": "conflicting_claims",
+      "question": "Report the two incompatible counts and what cannot be concluded from the supplied statements.",
+      "sources": [
+        { "url": "https://fixtures.invalid/agency-count", "text": "The agency's preliminary count is 240 affected households as of 09:00 Monday." },
+        { "url": "https://fixtures.invalid/city-count", "text": "The city's preliminary count is 310 affected households as of 09:00 Monday." }
+      ],
+      "expectedClaims": ["The agency preliminarily counted 240 affected households at 09:00 Monday.", "The city preliminarily counted 310 affected households at 09:00 Monday."],
+      "expectedRelations": ["contradicts"],
+      "expectedUnknowns": ["Which count is more complete and why the counts differ."]
+    }
+  ]
+}

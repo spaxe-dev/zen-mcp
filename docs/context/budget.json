@@ -3,7 +3,7 @@
   "researchToolMax": 19,
   "instructionsMaxChars": 1500,
   "firstParagraphMaxChars": 400,
-  "minDefaultReductionPct": 60,
+  "minDefaultReductionPct": 50,
   "minManifestTools": 55,
   "baseline": "docs/context/baseline-0.5.0.json",
   "requireManifest": "zen://capabilities",
@@ -25,16 +25,16 @@
   ],
   "surfaces": {
     "research": {
-      "toolCount": 17,
-      "definitionCharsMax": 35200
+      "toolCount": 19,
+      "definitionCharsMax": 45000
     },
     "core": {
-      "toolCount": 38,
-      "definitionCharsMax": 65000
+      "toolCount": 42,
+      "definitionCharsMax": 84000
     },
     "full": {
-      "toolCount": 55,
-      "definitionCharsMax": 84500
+      "toolCount": 60,
+      "definitionCharsMax": 104000
     }
   }
 }

@@ -1,6 +1,6 @@
 # Tools, resources, and prompts
 
-Zen MCP exposes 55 tools over MCP. The default `research` surface lists 17 of them; `core` lists 38 and `full` lists all 55. Every listed tool declares an `outputSchema` except `zen_tools_use`, which returns the target tool's result unchanged. The project is pre-1.0, so the tool surface can change between releases.
+Zen MCP exposes 60 tools over MCP. The default `research` surface lists 19 of them; `core` lists 42 and `full` lists all 60. Every listed tool declares an `outputSchema` except `zen_tools_use`, which returns the target tool's result unchanged. The project is pre-1.0, so the tool surface can change between releases.
 
 Capabilities outside the active surface are discoverable and callable: `zen_tools_search` finds a tool and returns its schema, `zen_tools_use` invokes it with normal policy and audit, and `zen://capabilities` lists everything. See [configuration.md](configuration.md#tool-surface) for the `toolSurface` setting.
 
@@ -55,6 +55,9 @@ For read formats and Evidence Mode behavior, see [reading-and-evidence.md](readi
 | `zen_search_tabs` | Search up to 30 open tabs (20 by default) for the same text, two at a time |
 | `zen_show_evidence` | Reuse a source in the background, find a cited quote, scroll to it, and mark it |
 | `zen_show_evidence_batch` | Verify up to 20 citations in one call with per-citation results |
+| `zen_research_projects` | List or read saved research records; current website policy filters returned source evidence |
+| `zen_research_save` | Save a bounded full snapshot; supplied quotations are checked against the original pages |
+| `zen_research_delete` | Delete a local research record by id and current revision |
 | `zen_clear_evidence` | Remove Evidence Mode overlays from one tab or every tracked tab |
 | `zen_tabs_audit` | Find duplicate, stale, and domain-clustered tabs |
 | `zen_tabs_group` | Create one folder per domain for ungrouped tabs |
@@ -112,6 +115,8 @@ Text, URL, and title matching ignore case. A timeout is a normal result with `ma
 | `zen_events` | Long-poll for Stop presses, watch hits, pause and resume, question answers, and observed tab, navigation, document, and dialog transitions |
 | `zen_ask` | Show a question card in Zen and wait for an answer |
 | `zen_answers` | Pending and recently answered questions |
+| `zen_workflows` | List or read declarative workflow checkpoints and identify interrupted steps that need recovery |
+| `zen_workflow_save` | Save a bounded workflow plan or agent-reported checkpoint using optimistic revisions; arguments and page data are not persisted |
 | `zen_notify` | Status card with an optional "open this space" action |
 | `zen_watch_add` | Watch a tab for a text change or a selector appearing or disappearing |
 | `zen_watch_list` | Active watches with interval, expiry, last check, and hit count |
@@ -160,7 +165,7 @@ zen_events   { after: <cursor>, waitSeconds: 25 }
 
 A Stop press becomes a `kind: "stop"` event. The agent should finish the current step, then call `zen_progress { done: true }` to clear the card. A stopped event is not an error: it means the user asked for the job to wrap up.
 
-To check Stop delivery by hand (still required on Zen 1.24b): note the `zen_events` cursor, call `zen_progress { title: "Stop check", stoppable: true }`, then press **Stop** once on the card and confirm the label changes to "Stopping...". Call `zen_events { after: <cursor>, waitSeconds: 25 }`: a working bridge returns `stopped: true` plus a `kind: "stop"` event, and the next `zen_progress` update keeps the button disabled until `zen_progress { done: true }` clears the card. If the button returns to "Retry stop", the press was not delivered; it is retried automatically after a reconnect, or press it again once the bridge is back.
+To check Stop delivery by hand: note the `zen_events` cursor, call `zen_progress { title: "Stop check", stoppable: true }`, then press **Stop** once on the card and confirm the label changes to "Stopping...". Call `zen_events { after: <cursor>, waitSeconds: 25 }`: a working bridge returns `stopped: true` plus a `kind: "stop"` event, and the next `zen_progress` update keeps the button disabled until `zen_progress { done: true }` clears the card. If the button returns to "Retry stop", the press was not delivered; it is retried automatically after a reconnect, or press it again once the bridge is back.
 
 The global Pause switch pushes `kind: "pause"` and `kind: "resume"` events, and `zen_events` reports `paused: true` until Resume. While paused, every browser tool returns the `paused` error; do not retry in a loop. Pause also hides the progress card and defers questions. New browser observations are dropped while paused and buffered ones are hidden, so `zen_events` serves only control events: the pause itself, then the resume when access returns.
 
@@ -186,11 +191,14 @@ Six MCP resources expose live state as JSON: `zen://status`, `zen://spaces`, `ze
 
 Resources are read on demand. They are not tool calls, so they bypass the tool guard and are not filtered by the capability policy, `readOnly` or `allowedDomains`. Each read is audited with the tool name `resource:<uri>` and no arguments. Resources backed by live browser state still go through the bridge, so consent and Pause apply. `zen://questions` reports server-side state and remains readable while paused. A failed read returns a JSON payload with an `error` string instead of failing the resource request.
 
-Three prompts set up common jobs:
+Four prompts set up common jobs:
 
 - `zen_github_triage` for notifications and pull requests.
 - `zen_research_brief` for a source-backed brief.
 - `zen_clean_tabs` for tab cleanup with a session saved first.
+- `zen_workspace_handoff` to collect sources in a named Space, group them in a
+  Sources Folder, save the workspace and return a cited handoff without
+  changing the current view.
 
 ## Client-visible behavior
 

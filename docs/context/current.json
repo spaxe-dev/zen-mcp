@@ -1,12 +1,12 @@
 {
-  "generatedAt": "2026-11-20T19:10:59.742Z",
-  "gitCommit": "c43cc58",
-  "serverVersion": "0.6.0",
+  "generatedAt": "2026-12-01T17:02:16.184Z",
+  "gitCommit": "d5d6021",
+  "serverVersion": "0.6.3",
   "tokenizer": "chars/4 fallback",
   "surfaces": {
     "research": {
       "surface": "research",
-      "toolCount": 17,
+      "toolCount": 19,
       "toolNames": [
         "zen_status",
         "zen_spaces_list",
@@ -23,6 +23,8 @@
         "zen_events",
         "zen_config",
         "zen_notify",
+        "zen_research_projects",
+        "zen_research_save",
         "zen_tools_search",
         "zen_tools_use"
       ],
@@ -35,21 +37,21 @@
         "zen://watches",
         "zen://capabilities"
       ],
-      "manifestToolCount": 55,
+      "manifestToolCount": 60,
       "manifestProblems": [],
       "undiscoverable": [],
-      "instructionsChars": 1145,
-      "instructionsTokens": 287,
+      "instructionsChars": 1130,
+      "instructionsTokens": 283,
       "instructionsPreview": "Zen MCP drives an owned Zen Browser; it never attaches to an existing session. Spaces are workspaces, and reads never change focus.\nOrient with zen_status, zen_spaces_list, zen_tabs_list, and search before opening: zen_find_text, zen_search",
-      "definitionChars": 34491,
-      "definitionTokens": 8629,
-      "envelopeChars": 35199,
-      "combinedChars": 35636,
-      "combinedTokens": 8916,
-      "descriptionChars": 3736,
-      "inputSchemaChars": 9916,
-      "outputSchemaChars": 18391,
-      "firstParagraphChars": 3608,
+      "definitionChars": 43936,
+      "definitionTokens": 10990,
+      "envelopeChars": 44726,
+      "combinedChars": 45066,
+      "combinedTokens": 11273,
+      "descriptionChars": 4129,
+      "inputSchemaChars": 13048,
+      "outputSchemaChars": 23991,
+      "firstParagraphChars": 4001,
       "overBudgetCount": 0,
       "overBudget": [],
       "tools": [
@@ -65,6 +67,28 @@
           "firstParagraph": "Extract one tab, including tabs in other spaces, without focusing. Use snapshot for a bounded value-free control view with refs, outline, text preview and completeness flags; semantic for landmarks, repeated structures, forms, dialogs and a confidence-labelled page type. Use markdown for prose, links for sources, tables for data; `selector` narrows scope and text is paged with offset/nextOffset."
         },
         {
+          "name": "zen_research_projects",
+          "nameChars": 21,
+          "descriptionChars": 196,
+          "firstParagraphChars": 196,
+          "inputSchemaChars": 381,
+          "outputSchemaChars": 4044,
+          "definitionChars": 4776,
+          "definitionTokens": 1194,
+          "firstParagraph": "List saved research projects or retrieve one by id. Current website policy filters sources, evidence and claims before returning them; quote verification confirms text presence, not factual truth."
+        },
+        {
+          "name": "zen_research_save",
+          "nameChars": 17,
+          "descriptionChars": 249,
+          "firstParagraphChars": 249,
+          "inputSchemaChars": 2751,
+          "outputSchemaChars": 994,
+          "definitionChars": 4159,
+          "definitionTokens": 1040,
+          "firstParagraph": "Save or revise one bounded research snapshot. Zen MCP checks each supplied quotation against its source and derives quote status; source-quality and relationship judgments remain agent-assessed. Updating requires the current project id and revision."
+        },
+        {
           "name": "zen_show_evidence_batch",
           "nameChars": 23,
           "descriptionChars": 228,
@@ -74,6 +98,17 @@
           "definitionChars": 2946,
           "definitionTokens": 737,
           "firstParagraph": "Verify up to 20 citations, five per source, two at a time. Sources are grouped, tabs reused or opened once in the background, and each citation returns its own result. One non-http(s) URL rejects the batch before anything opens."
+        },
+        {
+          "name": "zen_config",
+          "nameChars": 10,
+          "descriptionChars": 128,
+          "firstParagraphChars": 128,
+          "inputSchemaChars": 33,
+          "outputSchemaChars": 2112,
+          "definitionChars": 2407,
+          "definitionTokens": 602,
+          "firstParagraph": "Show effective settings and policy: mode, revision, websites, restrictions, audit and storage. Use it to explain a blocked call."
         },
         {
           "name": "zen_search_tabs",
@@ -118,17 +153,6 @@
           "definitionChars": 1898,
           "definitionTokens": 475,
           "firstParagraph": "Collect events after a cursor: Stop, Pause, Resume, watches, questions, plus observed tab, navigation, document and dialog transitions. `waitSeconds` long-polls up to 25. `missed` counts evicted events and `filtered` counts allowlist drops. Transitions are evidence, not cause. A stop means stop; a pause means stop retrying browser tools until resume."
-        },
-        {
-          "name": "zen_config",
-          "nameChars": 10,
-          "descriptionChars": 180,
-          "firstParagraphChars": 180,
-          "inputSchemaChars": 33,
-          "outputSchemaChars": 1550,
-          "definitionChars": 1897,
-          "definitionTokens": 475,
-          "firstParagraph": "Show effective policy and storage: read-only, allowlist, audit, data directory, surface, launch settings, pause, and consent. Use it to explain a blocked call; it needs no browser."
         },
         {
           "name": "zen_tabs_open",
@@ -244,7 +268,7 @@
     },
     "core": {
       "surface": "core",
-      "toolCount": 38,
+      "toolCount": 42,
       "toolNames": [
         "zen_status",
         "zen_launch",
@@ -282,6 +306,10 @@
         "zen_ask",
         "zen_answers",
         "zen_notify",
+        "zen_research_projects",
+        "zen_research_save",
+        "zen_workflows",
+        "zen_workflow_save",
         "zen_tools_search",
         "zen_tools_use"
       ],
@@ -294,21 +322,21 @@
         "zen://watches",
         "zen://capabilities"
       ],
-      "manifestToolCount": 55,
+      "manifestToolCount": 60,
       "manifestProblems": [],
       "undiscoverable": [],
-      "instructionsChars": 1141,
-      "instructionsTokens": 286,
+      "instructionsChars": 1126,
+      "instructionsTokens": 282,
       "instructionsPreview": "Zen MCP drives an owned Zen Browser; it never attaches to an existing session. Spaces are workspaces, and reads never change focus.\nOrient with zen_status, zen_spaces_list, zen_tabs_list, and search before opening: zen_find_text, zen_search",
-      "definitionChars": 64485,
-      "definitionTokens": 16136,
-      "envelopeChars": 66054,
-      "combinedChars": 65626,
-      "combinedTokens": 16422,
-      "descriptionChars": 7234,
-      "inputSchemaChars": 18531,
-      "outputSchemaChars": 33179,
-      "firstParagraphChars": 7106,
+      "definitionChars": 81726,
+      "definitionTokens": 20446,
+      "envelopeChars": 83459,
+      "combinedChars": 82852,
+      "combinedTokens": 20728,
+      "descriptionChars": 8041,
+      "inputSchemaChars": 24267,
+      "outputSchemaChars": 43263,
+      "firstParagraphChars": 7913,
       "overBudgetCount": 0,
       "overBudget": [],
       "tools": [
@@ -322,6 +350,39 @@
           "definitionChars": 6654,
           "definitionTokens": 1664,
           "firstParagraph": "Extract one tab, including tabs in other spaces, without focusing. Use snapshot for a bounded value-free control view with refs, outline, text preview and completeness flags; semantic for landmarks, repeated structures, forms, dialogs and a confidence-labelled page type. Use markdown for prose, links for sources, tables for data; `selector` narrows scope and text is paged with offset/nextOffset."
+        },
+        {
+          "name": "zen_research_projects",
+          "nameChars": 21,
+          "descriptionChars": 196,
+          "firstParagraphChars": 196,
+          "inputSchemaChars": 381,
+          "outputSchemaChars": 4044,
+          "definitionChars": 4776,
+          "definitionTokens": 1194,
+          "firstParagraph": "List saved research projects or retrieve one by id. Current website policy filters sources, evidence and claims before returning them; quote verification confirms text presence, not factual truth."
+        },
+        {
+          "name": "zen_workflow_save",
+          "nameChars": 17,
+          "descriptionChars": 237,
+          "firstParagraphChars": 237,
+          "inputSchemaChars": 2223,
+          "outputSchemaChars": 1933,
+          "definitionChars": 4548,
+          "definitionTokens": 1137,
+          "firstParagraph": "Create or checkpoint a bounded declarative workflow plan. It stores allowlisted MCP step names, dependencies, statuses and safe Space/research/session references, never step arguments or page data. Updating requires the current revision."
+        },
+        {
+          "name": "zen_research_save",
+          "nameChars": 17,
+          "descriptionChars": 249,
+          "firstParagraphChars": 249,
+          "inputSchemaChars": 2751,
+          "outputSchemaChars": 994,
+          "definitionChars": 4159,
+          "definitionTokens": 1040,
+          "firstParagraph": "Save or revise one bounded research snapshot. Zen MCP checks each supplied quotation against its source and derives quote status; source-quality and relationship judgments remain agent-assessed. Updating requires the current project id and revision."
         },
         {
           "name": "zen_type",
@@ -346,6 +407,17 @@
           "firstParagraph": "Click one control by ref, semantic `target` (role+name, text, label, placeholder, or selector), or top-level CSS selector. One resolver re-validates before input; two matches fail with candidates. Use only when asked. Refs expire with the next read; removed or navigated nodes return element_not_found. Real input can submit, navigate, or purchase. `effect.delta` reports observed changes, not proof."
         },
         {
+          "name": "zen_workflows",
+          "nameChars": 13,
+          "descriptionChars": 177,
+          "firstParagraphChars": 177,
+          "inputSchemaChars": 381,
+          "outputSchemaChars": 2551,
+          "definitionChars": 3248,
+          "definitionTokens": 812,
+          "firstParagraph": "List saved workflow checkpoints or read one by id. Step states are agent-reported; an in-flight step after interruption is recovery_required and is never replayed automatically."
+        },
+        {
           "name": "zen_wait_for",
           "nameChars": 12,
           "descriptionChars": 252,
@@ -366,6 +438,17 @@
           "definitionChars": 2946,
           "definitionTokens": 737,
           "firstParagraph": "Verify up to 20 citations, five per source, two at a time. Sources are grouped, tabs reused or opened once in the background, and each citation returns its own result. One non-http(s) URL rejects the batch before anything opens."
+        },
+        {
+          "name": "zen_config",
+          "nameChars": 10,
+          "descriptionChars": 128,
+          "firstParagraphChars": 128,
+          "inputSchemaChars": 33,
+          "outputSchemaChars": 2112,
+          "definitionChars": 2407,
+          "definitionTokens": 602,
+          "firstParagraph": "Show effective settings and policy: mode, revision, websites, restrictions, audit and storage. Use it to explain a blocked call."
         },
         {
           "name": "zen_search_tabs",
@@ -421,17 +504,6 @@
           "definitionChars": 1898,
           "definitionTokens": 475,
           "firstParagraph": "Collect events after a cursor: Stop, Pause, Resume, watches, questions, plus observed tab, navigation, document and dialog transitions. `waitSeconds` long-polls up to 25. `missed` counts evicted events and `filtered` counts allowlist drops. Transitions are evidence, not cause. A stop means stop; a pause means stop retrying browser tools until resume."
-        },
-        {
-          "name": "zen_config",
-          "nameChars": 10,
-          "descriptionChars": 180,
-          "firstParagraphChars": 180,
-          "inputSchemaChars": 33,
-          "outputSchemaChars": 1550,
-          "definitionChars": 1897,
-          "definitionTokens": 475,
-          "firstParagraph": "Show effective policy and storage: read-only, allowlist, audit, data directory, surface, launch settings, pause, and consent. Use it to explain a blocked call; it needs no browser."
         },
         {
           "name": "zen_tabs_open",
@@ -734,7 +806,7 @@
     },
     "full": {
       "surface": "full",
-      "toolCount": 55,
+      "toolCount": 60,
       "toolNames": [
         "zen_status",
         "zen_launch",
@@ -785,6 +857,11 @@
         "zen_session_list",
         "zen_session_restore",
         "zen_session_delete",
+        "zen_research_projects",
+        "zen_research_save",
+        "zen_research_delete",
+        "zen_workflows",
+        "zen_workflow_save",
         "zen_space_templates",
         "zen_template_apply",
         "zen_template_save",
@@ -801,21 +878,21 @@
         "zen://watches",
         "zen://capabilities"
       ],
-      "manifestToolCount": 55,
+      "manifestToolCount": 60,
       "manifestProblems": [],
       "undiscoverable": [],
-      "instructionsChars": 1141,
-      "instructionsTokens": 286,
+      "instructionsChars": 1126,
+      "instructionsTokens": 282,
       "instructionsPreview": "Zen MCP drives an owned Zen Browser; it never attaches to an existing session. Spaces are workspaces, and reads never change focus.\nOrient with zen_status, zen_spaces_list, zen_tabs_list, and search before opening: zen_find_text, zen_search",
-      "definitionChars": 80959,
-      "definitionTokens": 20261,
-      "envelopeChars": 83225,
-      "combinedChars": 82100,
-      "combinedTokens": 20547,
-      "descriptionChars": 9256,
-      "inputSchemaChars": 22758,
-      "outputSchemaChars": 40908,
-      "firstParagraphChars": 9128,
+      "definitionChars": 101220,
+      "definitionTokens": 25327,
+      "envelopeChars": 103691,
+      "combinedChars": 102346,
+      "combinedTokens": 25609,
+      "descriptionChars": 10211,
+      "inputSchemaChars": 28903,
+      "outputSchemaChars": 53275,
+      "firstParagraphChars": 10083,
       "overBudgetCount": 0,
       "overBudget": [],
       "tools": [
@@ -829,6 +906,39 @@
           "definitionChars": 6654,
           "definitionTokens": 1664,
           "firstParagraph": "Extract one tab, including tabs in other spaces, without focusing. Use snapshot for a bounded value-free control view with refs, outline, text preview and completeness flags; semantic for landmarks, repeated structures, forms, dialogs and a confidence-labelled page type. Use markdown for prose, links for sources, tables for data; `selector` narrows scope and text is paged with offset/nextOffset."
+        },
+        {
+          "name": "zen_research_projects",
+          "nameChars": 21,
+          "descriptionChars": 196,
+          "firstParagraphChars": 196,
+          "inputSchemaChars": 381,
+          "outputSchemaChars": 4044,
+          "definitionChars": 4776,
+          "definitionTokens": 1194,
+          "firstParagraph": "List saved research projects or retrieve one by id. Current website policy filters sources, evidence and claims before returning them; quote verification confirms text presence, not factual truth."
+        },
+        {
+          "name": "zen_workflow_save",
+          "nameChars": 17,
+          "descriptionChars": 237,
+          "firstParagraphChars": 237,
+          "inputSchemaChars": 2223,
+          "outputSchemaChars": 1933,
+          "definitionChars": 4548,
+          "definitionTokens": 1137,
+          "firstParagraph": "Create or checkpoint a bounded declarative workflow plan. It stores allowlisted MCP step names, dependencies, statuses and safe Space/research/session references, never step arguments or page data. Updating requires the current revision."
+        },
+        {
+          "name": "zen_research_save",
+          "nameChars": 17,
+          "descriptionChars": 249,
+          "firstParagraphChars": 249,
+          "inputSchemaChars": 2751,
+          "outputSchemaChars": 994,
+          "definitionChars": 4159,
+          "definitionTokens": 1040,
+          "firstParagraph": "Save or revise one bounded research snapshot. Zen MCP checks each supplied quotation against its source and derives quote status; source-quality and relationship judgments remain agent-assessed. Updating requires the current project id and revision."
         },
         {
           "name": "zen_type",
@@ -853,6 +963,17 @@
           "firstParagraph": "Click one control by ref, semantic `target` (role+name, text, label, placeholder, or selector), or top-level CSS selector. One resolver re-validates before input; two matches fail with candidates. Use only when asked. Refs expire with the next read; removed or navigated nodes return element_not_found. Real input can submit, navigate, or purchase. `effect.delta` reports observed changes, not proof."
         },
         {
+          "name": "zen_workflows",
+          "nameChars": 13,
+          "descriptionChars": 177,
+          "firstParagraphChars": 177,
+          "inputSchemaChars": 381,
+          "outputSchemaChars": 2551,
+          "definitionChars": 3248,
+          "definitionTokens": 812,
+          "firstParagraph": "List saved workflow checkpoints or read one by id. Step states are agent-reported; an in-flight step after interruption is recovery_required and is never replayed automatically."
+        },
+        {
           "name": "zen_wait_for",
           "nameChars": 12,
           "descriptionChars": 252,
@@ -873,6 +994,28 @@
           "definitionChars": 2946,
           "definitionTokens": 737,
           "firstParagraph": "Verify up to 20 citations, five per source, two at a time. Sources are grouped, tabs reused or opened once in the background, and each citation returns its own result. One non-http(s) URL rejects the batch before anything opens."
+        },
+        {
+          "name": "zen_config",
+          "nameChars": 10,
+          "descriptionChars": 128,
+          "firstParagraphChars": 128,
+          "inputSchemaChars": 33,
+          "outputSchemaChars": 2112,
+          "definitionChars": 2407,
+          "definitionTokens": 602,
+          "firstParagraph": "Show effective settings and policy: mode, revision, websites, restrictions, audit and storage. Use it to explain a blocked call."
+        },
+        {
+          "name": "zen_session_restore",
+          "nameChars": 19,
+          "descriptionChars": 282,
+          "firstParagraphChars": 282,
+          "inputSchemaChars": 496,
+          "outputSchemaChars": 1444,
+          "definitionChars": 2374,
+          "definitionTokens": 594,
+          "firstParagraph": "Reopen a saved session with bounded, cancellable restore. Spaces are reused unless newSpaces; duplicate URLs skipped; tabs opened in background; folders and pins recreated. Partial work is reported with createdSpaceIds, skipped counts and no rollback claim; maxTabs defaults to 100."
         },
         {
           "name": "zen_search_tabs",
@@ -941,17 +1084,6 @@
           "firstParagraph": "Collect events after a cursor: Stop, Pause, Resume, watches, questions, plus observed tab, navigation, document and dialog transitions. `waitSeconds` long-polls up to 25. `missed` counts evicted events and `filtered` counts allowlist drops. Transitions are evidence, not cause. A stop means stop; a pause means stop retrying browser tools until resume."
         },
         {
-          "name": "zen_config",
-          "nameChars": 10,
-          "descriptionChars": 180,
-          "firstParagraphChars": 180,
-          "inputSchemaChars": 33,
-          "outputSchemaChars": 1550,
-          "definitionChars": 1897,
-          "definitionTokens": 475,
-          "firstParagraph": "Show effective policy and storage: read-only, allowlist, audit, data directory, surface, launch settings, pause, and consent. Use it to explain a blocked call; it needs no browser."
-        },
-        {
           "name": "zen_tabs_open",
           "nameChars": 13,
           "descriptionChars": 202,
@@ -1016,6 +1148,17 @@
           "definitionChars": 1676,
           "definitionTokens": 419,
           "firstParagraph": "Find literal text in one tab and return match offsets with short excerpts. Read-only: no selection, scroll, or highlight. Case and typographic folding by default; the query is text, not a regex."
+        },
+        {
+          "name": "zen_audit_tail",
+          "nameChars": 14,
+          "descriptionChars": 115,
+          "firstParagraphChars": 115,
+          "inputSchemaChars": 85,
+          "outputSchemaChars": 1320,
+          "definitionChars": 1656,
+          "definitionTokens": 414,
+          "firstParagraph": "Show recent tool calls from the audit log, including blocked calls, to review what ran or why an action was denied."
         },
         {
           "name": "zen_progress",
@@ -1106,17 +1249,6 @@
           "firstParagraph": "Create a space for a job. It does not switch by default, so the user stays put. Name it descriptively; use switchTo only when the user asked to go there."
         },
         {
-          "name": "zen_session_restore",
-          "nameChars": 19,
-          "descriptionChars": 214,
-          "firstParagraphChars": 214,
-          "inputSchemaChars": 456,
-          "outputSchemaChars": 465,
-          "definitionChars": 1287,
-          "definitionTokens": 322,
-          "firstParagraph": "Reopen a saved session: spaces matched by name and reused unless newSpaces, duplicate URLs skipped, tabs opened in the background, folders and pins recreated. Partial failures are warnings; maxTabs defaults to 300."
-        },
-        {
           "name": "zen_template_save",
           "nameChars": 17,
           "descriptionChars": 95,
@@ -1137,6 +1269,17 @@
           "definitionChars": 1218,
           "definitionTokens": 305,
           "firstParagraph": "Create a Zen folder around existing tabs, optionally collapsed. Tabs must share one space and must not already be grouped or split. Up to 100 tabs."
+        },
+        {
+          "name": "zen_space_delete",
+          "nameChars": 16,
+          "descriptionChars": 132,
+          "firstParagraphChars": 132,
+          "inputSchemaChars": 127,
+          "outputSchemaChars": 740,
+          "definitionChars": 1163,
+          "definitionTokens": 291,
+          "firstParagraph": "Delete a space and every tab it holds. Destructive: use only for a finished job space you created, or when the user explicitly asks."
         },
         {
           "name": "zen_watch_list",
@@ -1183,17 +1326,6 @@
           "firstParagraph": "Create one Zen folder per domain for ungrouped, unpinned tabs in a space. Leaves pinned tabs, essentials, and existing folders alone. Run it once per space."
         },
         {
-          "name": "zen_audit_tail",
-          "nameChars": 14,
-          "descriptionChars": 131,
-          "firstParagraphChars": 131,
-          "inputSchemaChars": 85,
-          "outputSchemaChars": 659,
-          "definitionChars": 1011,
-          "definitionTokens": 253,
-          "firstParagraph": "Show the most recent tool calls from the audit log, including blocked calls. Use it to review what ran or why an action was denied."
-        },
-        {
           "name": "zen_glance",
           "nameChars": 10,
           "descriptionChars": 160,
@@ -1227,15 +1359,26 @@
           "firstParagraph": "Show 2 to 4 tabs from the active space side by side. This changes what the user sees; use it only when asked or for a comparison they requested."
         },
         {
+          "name": "zen_research_delete",
+          "nameChars": 19,
+          "descriptionChars": 162,
+          "firstParagraphChars": 162,
+          "inputSchemaChars": 369,
+          "outputSchemaChars": 155,
+          "definitionChars": 866,
+          "definitionTokens": 217,
+          "firstParagraph": "Delete a saved research project by id and current revision. This removes only the local research record; it does not change its Zen Space, tabs, or saved session."
+        },
+        {
           "name": "zen_session_save",
           "nameChars": 16,
-          "descriptionChars": 168,
-          "firstParagraphChars": 168,
+          "descriptionChars": 126,
+          "firstParagraphChars": 126,
           "inputSchemaChars": 262,
           "outputSchemaChars": 292,
-          "definitionChars": 868,
-          "definitionTokens": 217,
-          "firstParagraph": "Snapshot the whole window's spaces, tabs, folders, pinned tabs, and essentials as a named session in the local data directory. Use it before a cleanup or risky restore."
+          "definitionChars": 826,
+          "definitionTokens": 207,
+          "firstParagraph": "Snapshot the window's spaces, tabs, folders, pins and essentials as a named session. Use it before a cleanup or risky restore."
         },
         {
           "name": "zen_space_switch",
@@ -1304,28 +1447,6 @@
           "firstParagraph": "Search bookmarks by title or URL, newest first. Use it to find saved dashboards, repositories, and docs. Metadata only."
         },
         {
-          "name": "zen_space_delete",
-          "nameChars": 16,
-          "descriptionChars": 132,
-          "firstParagraphChars": 132,
-          "inputSchemaChars": 127,
-          "outputSchemaChars": 252,
-          "definitionChars": 675,
-          "definitionTokens": 169,
-          "firstParagraph": "Delete a space and every tab it holds. Destructive: use only for a finished job space you created, or when the user explicitly asks."
-        },
-        {
-          "name": "zen_session_list",
-          "nameChars": 16,
-          "descriptionChars": 82,
-          "firstParagraphChars": 82,
-          "inputSchemaChars": 33,
-          "outputSchemaChars": 409,
-          "definitionChars": 665,
-          "definitionTokens": 167,
-          "firstParagraph": "List saved session snapshots with creation time, space, tab, and essential counts."
-        },
-        {
           "name": "zen_tabs_close",
           "nameChars": 14,
           "descriptionChars": 125,
@@ -1346,6 +1467,17 @@
           "definitionChars": 660,
           "definitionTokens": 165,
           "firstParagraph": "List the Firefox containers in this profile. Pass a container name or id to zen_tabs_open or zen_glance to isolate a site."
+        },
+        {
+          "name": "zen_session_list",
+          "nameChars": 16,
+          "descriptionChars": 67,
+          "firstParagraphChars": 67,
+          "inputSchemaChars": 33,
+          "outputSchemaChars": 409,
+          "definitionChars": 650,
+          "definitionTokens": 163,
+          "firstParagraph": "List sessions with creation time, space, tab, and essential counts."
         },
         {
           "name": "zen_pin_tabs",
@@ -1416,13 +1548,13 @@
         {
           "name": "zen_session_delete",
           "nameChars": 18,
-          "descriptionChars": 59,
-          "firstParagraphChars": 59,
+          "descriptionChars": 50,
+          "firstParagraphChars": 50,
           "inputSchemaChars": 136,
           "outputSchemaChars": 145,
-          "definitionChars": 487,
-          "definitionTokens": 122,
-          "firstParagraph": "Delete a saved session snapshot. It never closes open tabs."
+          "definitionChars": 478,
+          "definitionTokens": 120,
+          "firstParagraph": "Delete a saved session. It never closes open tabs."
         }
       ]
     }
