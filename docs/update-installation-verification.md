@@ -1,6 +1,7 @@
 # Update installation verification
 
-**Checked:** 2026-12-01  
+**Checked:** 2026-12-01
+
 **Scope:** Update discovery, package-manager installation, restart verification
 and interrupted-install display. No release was published and no everyday
 installation or browser profile was modified.
