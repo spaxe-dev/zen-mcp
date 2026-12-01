@@ -14,7 +14,7 @@ import {
   legacyPolicySnapshot,
 } from "./policy-fixtures.js";
 
-const TOOL_COUNT = 55;
+const TOOL_COUNT = 60;
 const NO_OUTPUT_SCHEMA = new Set(["zen_tools_use"]);
 
 interface Harness {
@@ -103,6 +103,36 @@ function structuredOf(result: ToolResult): Record<string, unknown> {
 }
 
 describe("structured tool results", () => {
+  it("creates, reads, and checkpoints a workflow using the declared result shapes", async () => {
+    const harness = await createHarness();
+    try {
+      const created = await callTool(harness.client, "zen_workflow_save", {
+        workflow: {
+          name: "Research handoff",
+          objective: "Collect, verify and save sources.",
+          checkpointState: "active",
+          steps: [
+            { id: "space", tool: "zen_space_create", dependsOn: [], status: "pending" },
+            { id: "read", tool: "zen_read_pages", dependsOn: ["space"], status: "pending" },
+          ],
+        },
+      });
+      assert.equal(created.isError, undefined);
+      const workflow = (structuredOf(created).workflow as Record<string, unknown>);
+      assert.equal(workflow.status, "planned");
+      assert.equal(workflow.revision, 1);
+
+      const listed = await callTool(harness.client, "zen_workflows", { action: "list" });
+      assert.equal((structuredOf(listed).workflows as unknown[]).length, 1);
+      const fetched = await callTool(harness.client, "zen_workflows", {
+        action: "get", workflowId: workflow.id,
+      });
+      assert.equal((structuredOf(fetched).workflow as Record<string, unknown>).id, workflow.id);
+    } finally {
+      await harness.close();
+    }
+  });
+
   it("declares an output schema for every tool", async () => {
     const harness = await createHarness();
     try {

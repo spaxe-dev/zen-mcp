@@ -43,6 +43,9 @@ const EXPECTED_TOOLS = [
   "zen_progress",
   "zen_read_page",
   "zen_read_pages",
+  "zen_research_delete",
+  "zen_research_projects",
+  "zen_research_save",
   "zen_search_tabs",
   "zen_session_delete",
   "zen_session_list",
@@ -74,6 +77,8 @@ const EXPECTED_TOOLS = [
   "zen_watch_add",
   "zen_watch_list",
   "zen_watch_remove",
+  "zen_workflow_save",
+  "zen_workflows",
 ];
 
 const MARKER = "mcp-marker-7";
@@ -1572,7 +1577,12 @@ describe(
       const prompts = await client!.listPrompts();
       assert.deepEqual(
         prompts.prompts.map((prompt) => prompt.name).sort(),
-        ["zen_clean_tabs", "zen_github_triage", "zen_research_brief"]
+        [
+          "zen_clean_tabs",
+          "zen_github_triage",
+          "zen_research_brief",
+          "zen_workspace_handoff",
+        ]
       );
       const prompt = await client!.getPrompt({
         name: "zen_research_brief",
@@ -1580,6 +1590,22 @@ describe(
       });
       assert.equal(prompt.messages.length, 1);
       assert.equal(prompt.messages[0].role, "user");
+      const handoff = await client!.getPrompt({
+        name: "zen_workspace_handoff",
+        arguments: {
+          spaceName: "MCP e2e workspace",
+          goal: "Verify a product claim",
+          sourceUrls: "https://example.org/source",
+        },
+      });
+      const handoffContent = handoff.messages[0]?.content;
+      const handoffText =
+        handoffContent?.type === "text" ? handoffContent.text : "";
+      assert.match(handoffText, /zen_folder_create/);
+      assert.match(handoffText, /background=true/);
+      assert.match(handoffText, /zen_show_evidence/);
+      assert.match(handoffText, /zen_session_save/);
+      assert.match(handoffText, /do not switch spaces or focus tabs/i);
 
       const audit = await call("zen_audit_tail", { limit: 10 });
       assert.ok(audit.entries.length > 0);
@@ -1819,6 +1845,135 @@ describe(
 
       const cleared = await call("zen_clear_evidence", {});
       assert.equal(cleared.cleared, true);
+    });
+
+    it("saves, verifies, resumes and deletes an evidence-backed research project", async () => {
+      const name = `Research ${process.pid}-${Date.now()}`;
+      const workflowName = `Research checkpoint ${process.pid}-${Date.now()}`;
+      const workflowSteps = {
+        workspace: { id: "workspace", tool: "zen_spaces_list", dependsOn: [] as string[] },
+        save: { id: "save", tool: "zen_research_save", dependsOn: ["workspace"] },
+        readback: { id: "readback", tool: "zen_research_projects", dependsOn: ["save"] },
+      };
+      const workflowDraft = (workflowId: string | undefined, expectedRevision: number | undefined, statuses: {
+        workspace: string;
+        save: string;
+        readback: string;
+        researchId?: string;
+      }) => ({
+        ...(workflowId ? { workflowId } : {}),
+        ...(expectedRevision ? { expectedRevision } : {}),
+        name: workflowName,
+        objective: "Save and verify a bounded evidence-backed research project.",
+        checkpointState: "active",
+        spaceId,
+        spaceName: TEST_SPACE_NAME,
+        steps: [
+          { ...workflowSteps.workspace, status: statuses.workspace,
+            ...(statuses.workspace === "completed" ? { resultReference: { kind: "space", id: spaceId } } : {}) },
+          { ...workflowSteps.save, status: statuses.save,
+            ...(statuses.save === "completed" ? { resolution: "observed_completed" } : {}),
+            ...(statuses.researchId ? { resultReference: { kind: "research", id: statuses.researchId } } : {}) },
+          { ...workflowSteps.readback, status: statuses.readback },
+        ],
+      });
+      const checkpoint = await call("zen_workflow_save", {
+        workflow: workflowDraft(undefined, undefined, {
+          workspace: "pending", save: "pending", readback: "pending",
+        }),
+      });
+      const listedSpaces = await call("zen_spaces_list");
+      assert.ok(listedSpaces.spaces.length > 0);
+      const workspaceCheckpoint = await call("zen_workflow_save", {
+        workflow: workflowDraft(checkpoint.workflow.id, checkpoint.workflow.revision, {
+          workspace: "completed", save: "pending", readback: "pending",
+        }),
+      });
+      const runningCheckpoint = await call("zen_workflow_save", {
+        workflow: workflowDraft(workspaceCheckpoint.workflow.id, workspaceCheckpoint.workflow.revision, {
+          workspace: "completed", save: "running", readback: "pending",
+        }),
+      });
+      const source = {
+        url: page.url,
+        title: "Agent-reported fixture title",
+        sourceType: "primary",
+        quality: "unknown",
+        relevance: "high",
+        relevanceRationale: "The fixture page contains the test statement.",
+      };
+      const saved = await call("zen_research_save", {
+        project: {
+          name,
+          question: "What sentence appears on the fixture page?",
+          spaceId,
+          spaceName: TEST_SPACE_NAME,
+          status: "in_progress",
+          sources: [source],
+          claims: [{
+            id: "fixture-claim",
+            text: EVIDENCE_QUOTE,
+            kind: "source_reported",
+            evidence: [{ sourceUrl: page.url, quote: EVIDENCE_QUOTE }],
+          }],
+          relationships: [],
+        },
+      });
+      assert.equal(saved.verifiedQuotes, 1);
+      assert.equal(saved.unverifiedQuotes, 0);
+      const savedCheckpoint = await call("zen_workflow_save", {
+        workflow: workflowDraft(runningCheckpoint.workflow.id, runningCheckpoint.workflow.revision, {
+          workspace: "completed", save: "completed", readback: "pending",
+          researchId: saved.projectId,
+        }),
+      });
+
+      const first = await call("zen_research_projects", {
+        action: "get",
+        projectId: saved.projectId,
+      });
+      assert.equal(first.project.claims[0].evidenceStatus, "quote_verified");
+      assert.equal(first.project.sources[0].titleProvenance, "browser_observed");
+      assert.equal(first.project.spaceId, spaceId);
+      assert.equal(first.project.spaceName, TEST_SPACE_NAME);
+      const readbackCheckpoint = await call("zen_workflow_save", {
+        workflow: workflowDraft(savedCheckpoint.workflow.id, savedCheckpoint.workflow.revision, {
+          workspace: "completed", save: "completed", readback: "completed",
+          researchId: saved.projectId,
+        }),
+      });
+      assert.equal(readbackCheckpoint.workflow.status, "completed");
+      assert.equal(readbackCheckpoint.workflow.statusProvenance, "agent_reported");
+      const savedWorkflow = await call("zen_workflows", {
+        action: "get", workflowId: readbackCheckpoint.workflow.id,
+      });
+      assert.equal(savedWorkflow.workflow.steps.length, 3);
+
+      const revised = await call("zen_research_save", {
+        project: {
+          projectId: saved.projectId,
+          expectedRevision: saved.revision,
+          name,
+          question: "What sentence appears on the fixture page?",
+          spaceId,
+          spaceName: TEST_SPACE_NAME,
+          status: "complete",
+          sources: [source],
+          claims: [{
+            id: "fixture-claim",
+            text: EVIDENCE_QUOTE,
+            kind: "source_reported",
+            evidence: [{ sourceUrl: page.url, quote: EVIDENCE_QUOTE }],
+          }],
+          relationships: [],
+        },
+      });
+      assert.equal(revised.revision, 2);
+      const deleted = await call("zen_research_delete", {
+        projectId: saved.projectId,
+        expectedRevision: revised.revision,
+      });
+      assert.equal(deleted.deleted, true);
     });
 
     it("watches a changing page and reports a watch event", async () => {

@@ -63,6 +63,10 @@ export const CAPABILITY_IDS = [
   "ui.answers",
   "session.read",
   "session.write",
+  "research.read",
+  "research.write",
+  "workflow.read",
+  "workflow.write",
   "template.read",
   "template.write",
   "watch.read",
@@ -299,6 +303,26 @@ const CAPABILITY_DEFINITIONS: Record<
     minMode: "permissive",
     siteScoped: true,
     tools: ["zen_session_save", "zen_session_restore", "zen_session_delete"],
+    ops: [],
+  },
+  "research.read": {
+    minMode: "normal",
+    tools: ["zen_research_projects"],
+    ops: [],
+  },
+  "research.write": {
+    minMode: "permissive",
+    tools: ["zen_research_save", "zen_research_delete"],
+    ops: [],
+  },
+  "workflow.read": {
+    minMode: "normal",
+    tools: ["zen_workflows"],
+    ops: [],
+  },
+  "workflow.write": {
+    minMode: "permissive",
+    tools: ["zen_workflow_save"],
     ops: [],
   },
   "template.read": {
@@ -558,6 +582,8 @@ export const LEGACY_READ_ONLY_CAPABILITIES: readonly CapabilityId[] = [
   "clipboard.write",
   "watch.write",
   "session.write",
+  "research.write",
+  "workflow.write",
   "template.write",
   "page.click",
   "page.type",
@@ -615,6 +641,21 @@ const CONDITIONAL_TOOL_CAPABILITIES: Record<
   zen_tab_select: (args) => (args?.focusWindow === true ? ["window.focus"] : []),
   zen_split_view: (args) =>
     args?.activate === false ? [] : ["window.focus"],
+  zen_research_save: (args) => {
+    const project = args?.project;
+    const claims =
+      project && typeof project === "object"
+        ? (project as Record<string, unknown>).claims
+        : undefined;
+    const hasEvidence = Array.isArray(claims) && claims.some((claim) =>
+      claim !== null && typeof claim === "object" &&
+      Array.isArray((claim as Record<string, unknown>).evidence) &&
+      ((claim as Record<string, unknown>).evidence as unknown[]).length > 0
+    );
+    return hasEvidence
+      ? ["nav.open", "page.evidence"]
+      : [];
+  },
 };
 
 /** Tool name to its primary capability, built from the registry. */

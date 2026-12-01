@@ -79,6 +79,7 @@ export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   "zen_session_save",
   "zen_session_restore",
   "zen_session_delete",
+  "zen_workflow_save",
   "zen_template_save",
   "zen_template_delete",
   "zen_template_apply",
@@ -88,6 +89,8 @@ export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   "zen_show_evidence",
   "zen_show_evidence_batch",
   "zen_clear_evidence",
+  "zen_research_save",
+  "zen_research_delete",
   "zen_progress",
   "zen_ask",
   "zen_notify",
@@ -240,6 +243,8 @@ const SENSITIVE_ARG_KEYS = new Set([
   "context",
   "freeform",
   "options",
+  "project",
+  "workflow",
   "query",
   "question",
   "quote",
@@ -287,6 +292,17 @@ export function extractToolUrls(
       for (const entry of citations) {
         if (!entry || typeof entry !== "object") continue;
         push((entry as Record<string, unknown>).url);
+      }
+    }
+  } else if (tool === "zen_research_save") {
+    const project = args.project;
+    if (project && typeof project === "object") {
+      const sources = (project as Record<string, unknown>).sources;
+      if (Array.isArray(sources)) {
+        for (const source of sources) {
+          if (!source || typeof source !== "object") continue;
+          push((source as Record<string, unknown>).url);
+        }
       }
     }
   }

@@ -46,6 +46,8 @@ const RESEARCH_TOOLS = [
   "zen_search_tabs",
   "zen_show_evidence",
   "zen_show_evidence_batch",
+  "zen_research_projects",
+  "zen_research_save",
   "zen_progress",
   "zen_events",
   "zen_config",
@@ -63,6 +65,8 @@ const RESEARCH_TOOLS = [
 const CORE_ONLY_TOOLS = [
   "zen_ask",
   "zen_answers",
+  "zen_workflows",
+  "zen_workflow_save",
   "zen_launch",
   "zen_space_switch",
   "zen_tabs_close",
@@ -106,6 +110,7 @@ const FULL_ONLY_TOOLS = [
   "zen_template_apply",
   "zen_template_save",
   "zen_template_delete",
+  "zen_research_delete",
 ] as const;
 
 const CATEGORY_BY_TOOL: Record<string, ToolCategory> = {
@@ -129,6 +134,9 @@ const CATEGORY_BY_TOOL: Record<string, ToolCategory> = {
   zen_search_tabs: "reading",
   zen_show_evidence: "evidence",
   zen_show_evidence_batch: "evidence",
+  zen_research_projects: "sessions",
+  zen_research_save: "evidence",
+  zen_research_delete: "sessions",
   zen_clear_evidence: "evidence",
   zen_click: "interaction",
   zen_type: "interaction",
@@ -149,6 +157,8 @@ const CATEGORY_BY_TOOL: Record<string, ToolCategory> = {
   zen_events: "coordination",
   zen_ask: "coordination",
   zen_answers: "coordination",
+  zen_workflows: "coordination",
+  zen_workflow_save: "coordination",
   zen_notify: "coordination",
   zen_watch_add: "coordination",
   zen_watch_list: "coordination",
@@ -174,6 +184,9 @@ const KEYWORDS_BY_TOOL: Record<string, readonly string[]> = {
   zen_search_tabs: ["grep", "tabs", "mentions"],
   zen_show_evidence: ["cite", "citation", "quote", "verify"],
   zen_show_evidence_batch: ["cite", "citations", "batch", "verify"],
+  zen_research_projects: ["research", "project", "claims", "evidence", "resume"],
+  zen_research_save: ["research", "claim", "citation", "verify", "save"],
+  zen_research_delete: ["research", "project", "delete"],
   zen_tabs_audit: ["duplicates", "stale", "cleanup", "triage"],
   zen_tabs_group: ["folders", "domains", "organize"],
   zen_folder_create: ["group", "folder", "organize"],
@@ -182,6 +195,8 @@ const KEYWORDS_BY_TOOL: Record<string, readonly string[]> = {
   zen_watch_add: ["monitor", "change", "alert"],
   zen_tools_search: ["discover", "catalogue", "catalog", "capabilities", "help"],
   zen_tools_use: ["invoke", "gateway", "hidden", "publish"],
+  zen_workflows: ["workflow", "checkpoint", "resume", "orchestration", "progress"],
+  zen_workflow_save: ["workflow", "checkpoint", "resume", "dependencies", "cancel"],
 };
 
 export const ALL_TOOL_NAMES: readonly string[] = [

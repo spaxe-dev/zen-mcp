@@ -40,6 +40,123 @@ const readFormatSchema = z.enum([
 
 const classificationSchema = z.enum(PAGE_CLASSIFICATIONS);
 
+const researchEvidenceSchema = z.looseObject({
+  sourceId: z.string(),
+  quote: z.string(),
+  context: z.string().nullable(),
+  verification: z.enum(["quote_verified", "unverified"]),
+  matchMethod: z.enum(["exact", "normalized", "context", "fuzzy"]).nullable(),
+  confidence: z.number().nullable(),
+  checkedAt: z.string(),
+  errorCode: z.string().nullable(),
+});
+const researchSourceSchema = z.looseObject({
+  id: z.string(),
+  url: z.string(),
+  observedUrl: z.string().nullable(),
+  domain: z.string(),
+  title: z.string(),
+  titleProvenance: z.enum(["browser_observed", "agent_reported", "unknown"]),
+  author: z.string().nullable(),
+  publisher: z.string().nullable(),
+  publishedAt: z.string().nullable(),
+  metadataProvenance: z.literal("agent_reported"),
+  sourceType: z.enum(["primary", "secondary", "reference", "dataset", "commentary", "other", "unknown"]),
+  quality: z.enum(["high", "moderate", "low", "unknown"]),
+  qualityRationale: z.string().nullable(),
+  relevance: z.enum(["high", "moderate", "low", "unknown"]),
+  relevanceRationale: z.string().nullable(),
+  accessedAt: z.string(),
+});
+const researchClaimSchema = z.looseObject({
+  id: z.string(),
+  text: z.string(),
+  kind: z.enum(["source_reported", "agent_inference", "unknown"]),
+  evidenceStatus: z.enum(["quote_verified", "partially_verified", "unverified"]),
+  evidence: z.array(researchEvidenceSchema),
+});
+const researchRelationshipSchema = z.looseObject({
+  fromClaimId: z.string(),
+  toClaimId: z.string(),
+  type: z.enum(["supports", "contradicts", "qualifies", "duplicates", "different_time_period", "different_definition", "different_population", "different_measurement", "unresolved"]),
+  rationale: z.string(),
+  assessmentProvenance: z.literal("agent_assessed"),
+  evidenceState: z.enum(["both_claims_have_verified_quotes", "one_claim_has_verified_quotes", "neither_claim_has_verified_quotes"]),
+});
+const researchProjectSchema = z.looseObject({
+  id: z.string(),
+  revision: z.number(),
+  name: z.string(),
+  question: z.string(),
+  scope: z.string().nullable(),
+  spaceId: z.string().nullable(),
+  spaceName: z.string().nullable(),
+  status: z.enum(["in_progress", "complete"]),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  sources: z.array(researchSourceSchema),
+  claims: z.array(researchClaimSchema),
+  relationships: z.array(researchRelationshipSchema),
+});
+const researchProjectSummarySchema = z.looseObject({
+  id: z.string(),
+  revision: z.number(),
+  name: z.string(),
+  question: z.string(),
+  spaceName: z.string().nullable(),
+  status: z.enum(["in_progress", "complete"]),
+  updatedAt: z.string(),
+  sourceCount: z.number(),
+  claimCount: z.number(),
+  relationshipCount: z.number(),
+});
+
+const workflowResultReferenceSchema = z.looseObject({
+  kind: z.enum(["space", "research", "session"]),
+  id: z.string(),
+});
+const workflowStepOutputSchema = z.looseObject({
+  id: z.string(),
+  tool: z.string(),
+  dependsOn: z.array(z.string()),
+  status: z.enum(["pending", "running", "completed", "failed", "unknown", "skipped"]),
+  statusProvenance: z.literal("agent_reported"),
+  resultReference: workflowResultReferenceSchema.nullable(),
+  failureCode: z.string().nullable(),
+  resolution: z.enum(["observed_completed", "observed_not_applied", "operator_reviewed"]).nullable(),
+  startedAt: z.string().nullable(),
+  completedAt: z.string().nullable(),
+});
+const workflowRecordSchema = z.looseObject({
+  id: z.string(),
+  revision: z.number(),
+  name: z.string(),
+  objective: z.string(),
+  checkpointState: z.enum(["active", "cancelled"]),
+  status: z.enum(["planned", "in_progress", "recovery_required", "partial", "cancelled", "completed"]),
+  statusProvenance: z.literal("agent_reported"),
+  recoveryRequired: z.boolean(),
+  interruptedStepIds: z.array(z.string()),
+  spaceId: z.string().nullable(),
+  spaceName: z.string().nullable(),
+  researchProjectId: z.string().nullable(),
+  sessionName: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  steps: z.array(workflowStepOutputSchema),
+});
+const workflowSummarySchema = z.looseObject({
+  id: z.string(),
+  revision: z.number(),
+  name: z.string(),
+  objective: z.string(),
+  status: z.enum(["planned", "in_progress", "recovery_required", "partial", "cancelled", "completed"]),
+  updatedAt: z.string(),
+  completedSteps: z.number(),
+  totalSteps: z.number(),
+  recoveryRequired: z.boolean(),
+});
+
 const semanticRegionSchema = z.looseObject({
   id: z.string(),
   role: z.string(),
@@ -1169,6 +1286,49 @@ export const TOOL_OUTPUT_SCHEMAS = {
   zen_session_delete: {
     name: z.string(),
     deleted: z.boolean(),
+  },
+
+  /* Evidence-backed research records */
+  zen_research_projects: {
+    projects: z.array(researchProjectSummarySchema),
+    project: researchProjectSchema.nullable(),
+    found: z.boolean(),
+    filteredSources: z.number(),
+    filteredClaims: z.number(),
+    filteredRelationships: z.number(),
+  },
+  zen_research_save: {
+    projectId: z.string(),
+    revision: z.number(),
+    name: z.string(),
+    status: z.enum(["in_progress", "complete"]),
+    sourceCount: z.number(),
+    claimCount: z.number(),
+    verifiedQuotes: z.number(),
+    unverifiedQuotes: z.number(),
+    verification: z.array(z.looseObject({
+      claimId: z.string(),
+      sourceId: z.string(),
+      status: z.enum(["quote_verified", "unverified"]),
+      matchMethod: z.enum(["exact", "normalized", "context", "fuzzy"]).nullable(),
+      confidence: z.number().nullable(),
+      errorCode: z.string().nullable(),
+    })),
+    verificationLimit: z.string(),
+  },
+  zen_research_delete: {
+    projectId: z.string(),
+    deleted: z.boolean(),
+  },
+
+  /* Workflow planning and checkpoint ledger */
+  zen_workflows: {
+    workflows: z.array(workflowSummarySchema),
+    workflow: workflowRecordSchema.nullable(),
+    found: z.boolean(),
+  },
+  zen_workflow_save: {
+    workflow: workflowRecordSchema,
   },
 
   /* Space templates */

@@ -23,7 +23,7 @@ describe("capability catalogue", () => {
     const full = toolsForSurface("full");
 
     assert.ok(research.size >= 16 && research.size <= 19, "research budget");
-    assert.equal(core.size, 38);
+    assert.equal(core.size, 42);
     assert.equal(full.size, ALL_TOOL_NAMES.length);
     for (const name of research) assert.ok(core.has(name), `${name} missing from core`);
     for (const name of core) assert.ok(full.has(name), `${name} missing from full`);

@@ -97,6 +97,10 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
     "List questions still open in Zen and recently answered ones. Use it after zen_ask returns pending or deferred, or to collect a late reply.",
   zen_notify:
     "Show a small activity card in Zen. With `space`, it gets a button that takes the user there, which is the handover for a finished background job.",
+  zen_workflows:
+    "List saved workflow checkpoints or read one by id. Step states are agent-reported; an in-flight step after interruption is recovery_required and is never replayed automatically.",
+  zen_workflow_save:
+    "Create or checkpoint a bounded declarative workflow plan. It stores allowlisted MCP step names, dependencies, statuses and safe Space/research/session references, never step arguments or page data. Updating requires the current revision.",
   zen_session_save:
     "Snapshot the window's spaces, tabs, folders, pins and essentials as a named session. Use it before a cleanup or risky restore.",
   zen_session_list:
@@ -105,6 +109,12 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
     "Reopen a saved session with bounded, cancellable restore. Spaces are reused unless newSpaces; duplicate URLs skipped; tabs opened in background; folders and pins recreated. Partial work is reported with createdSpaceIds, skipped counts and no rollback claim; maxTabs defaults to 100.",
   zen_session_delete:
     "Delete a saved session. It never closes open tabs.",
+  zen_research_projects:
+    "List saved research projects or retrieve one by id. Current website policy filters sources, evidence and claims before returning them; quote verification confirms text presence, not factual truth.",
+  zen_research_save:
+    "Save or revise one bounded research snapshot. Zen MCP checks each supplied quotation against its source and derives quote status; source-quality and relationship judgments remain agent-assessed. Updating requires the current project id and revision.",
+  zen_research_delete:
+    "Delete a saved research project by id and current revision. This removes only the local research record; it does not change its Zen Space, tabs, or saved session.",
   zen_space_templates:
     "List built-in and user space templates, or pass a name for one template's folders and URLs.",
   zen_template_apply:
