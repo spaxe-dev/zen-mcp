@@ -1,14 +1,14 @@
 ﻿# Real-agent surface benchmark: research report
 
-**Date:** 2026-12-01  
-**Status:** No real-agent trials run; evidence audit and reproducible protocol only.  
+**Date:** 2026-12-01
+**Status:** No real-agent trials run; evidence audit and reproducible protocol only.
 **Checkout:** clean isolated worktree at `d5d6021238108f297f8171b3c47bc3ce0d9712e9`.
 
 ## Result
 
 There is no measured comparison of completion, correctness, citations, tool calls, provider tokens, elapsed time, failures, or human intervention. This environment has no Zen MCP server/tool connection and exposes no per-run provider input/output token trace. It therefore cannot execute the requested paired real-agent runs or score workspace state. No outcome is inferred from scripted results or character counts.
 
-The ten task prompts referred to in the assignment were not present in the available task context. The read-only protocol at `D:\Projects\zen-mcp\docs\context\real-agent-benchmark.md` defines four task classes (research brief, source comparison, quote verification, workspace handoff), not ten frozen prompts. A run should not begin until the actual ten prompts and evaluator criteria are supplied or located.
+The ten task prompts referred to in the assignment were not present in the available task context. The checked-in protocol at `docs/context/real-agent-benchmark.md` defines four task classes (research brief, source comparison, quote verification, workspace handoff), not ten frozen prompts. A run should not begin until the actual ten prompts and evaluator criteria are supplied or located.
 
 ## Baseline and count reconciliation
 
