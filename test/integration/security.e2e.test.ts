@@ -405,7 +405,8 @@ describe(
     let runtime: ZenRuntime;
     let stateDir: string;
     let statePath: string;
-    let installResult: { ok: boolean; message?: string } = { ok: true };
+    let installResult: { ok: boolean; cancelled?: boolean; message?: string } = { ok: true };
+    let installCalls = 0;
 
     before(async () => {
       const base = process.platform === "win32" ? "D:\\tmp" : tmpdir();
@@ -423,7 +424,10 @@ describe(
             checkedAt: Date.now(),
             registry: "https://registry.npmjs.org/test",
           }),
-          installUpdate: async () => installResult,
+          installUpdate: async () => {
+            installCalls += 1;
+            return installResult;
+          },
         }
       );
       await runtime.connect({ allowLaunch: true });
@@ -501,11 +505,12 @@ describe(
         `const apply = card.querySelector(".update-apply");
          if (!apply || apply.hidden) return { ok: false, why: "no update button" };
          apply.click();
+         apply.click();
          return { ok: true };`
       );
       assert.equal(clicked.ok, true);
       assert.equal(
-        await waitFor(() => runtime.hub.updateNotice?.state === "installed", 10_000),
+        await waitFor(() => runtime.hub.updateNotice?.state === "restart_required", 10_000),
         true,
         "the installer result reaches the bar"
       );
@@ -515,11 +520,12 @@ describe(
         `const label = card.querySelector(".update-label");
          const apply = card.querySelector(".update-apply");
          return {
-           ok: label.textContent === "Updated. Restart client." && apply.hidden,
+           ok: label.textContent === "Install complete. Restart client." && apply.hidden,
            why: "label=" + label.textContent,
          };`
       );
       assert.equal(installed.ok, true, installed.why);
+      assert.equal(installCalls, 1, "repeated clicks start only one installer");
 
       const cleared = await pollUi(
         runtime,
@@ -597,6 +603,40 @@ describe(
         true,
         "a failure collapses to the icon too"
       );
+    });
+
+    it("shows interrupted installs without offering an automatic retry", async () => {
+      installResult = { ok: false, cancelled: true, message: "installer was interrupted" };
+      runtime.hub.setUpdateNotice({
+        state: "prompt",
+        currentVersion: "0.4.0",
+        latestVersion: "0.8.0",
+      });
+      const clicked = await pollUi(
+        runtime,
+        ".sk-banner",
+        `card.querySelector(".update-apply").click();
+         return { ok: true };`
+      );
+      assert.equal(clicked.ok, true);
+      assert.equal(
+        await waitFor(() => runtime.hub.updateNotice?.state === "interrupted", 10_000),
+        true,
+        "cancellation is represented as an interrupted install"
+      );
+      const interrupted = await pollUi(
+        runtime,
+        ".sk-banner",
+        `const label = card.querySelector(".update-label");
+         const apply = card.querySelector(".update-apply");
+         return {
+           ok: label.textContent === "Update interrupted" && apply.hidden &&
+             label.title.includes("installer was interrupted"),
+           why: "label=" + label.textContent + " apply hidden=" + apply.hidden,
+         };`
+      );
+      assert.equal(interrupted.ok, true, interrupted.why);
+      assert.equal(installCalls, 3, "the interrupted install was attempted once");
     });
   }
 );

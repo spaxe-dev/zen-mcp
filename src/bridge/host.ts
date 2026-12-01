@@ -111,7 +111,10 @@ export interface BridgeHubOptions {
    * Runs the one-click update. Only reachable from the authenticated banner;
    * no MCP tool can call it.
    */
-  installUpdate?: () => Promise<{ ok: boolean; message?: string }>;
+  installUpdate?: (
+    version: string,
+    signal: AbortSignal
+  ) => Promise<{ ok: boolean; cancelled?: boolean; message?: string }>;
 }
 
 interface BridgeConnection {
@@ -296,7 +299,10 @@ export class BridgeHub {
   #banner: UiBanner | null = null;
   #update: UiUpdateNotice | null = null;
   #installingUpdate = false;
-  #updateInstaller?: () => Promise<{ ok: boolean; message?: string }>;
+  #updateInstaller?: (
+    version: string,
+    signal: AbortSignal
+  ) => Promise<{ ok: boolean; cancelled?: boolean; message?: string }>;
   #activeBanner: UiBanner = {
     state: "active",
     text: "Zen MCP is controlling this window",
@@ -813,7 +819,11 @@ export class BridgeHub {
     if (!update) return;
     if (action === "dismiss") {
       if (update.state === "icon" || update.state === "installing") return;
-      if (update.state === "installed") {
+      if (
+        update.state === "restart_required" ||
+        update.state === "verified" ||
+        update.state === "interrupted"
+      ) {
         this.setUpdateNotice(null);
         return;
       }
@@ -841,9 +851,9 @@ export class BridgeHub {
     }
     this.#installingUpdate = true;
     this.setUpdateNotice({ ...update, state: "installing", message: undefined });
-    let result: { ok: boolean; message?: string };
+    let result: { ok: boolean; cancelled?: boolean; message?: string };
     try {
-      result = await this.#updateInstaller();
+      result = await this.#updateInstaller(update.latestVersion, new AbortController().signal);
     } catch (error) {
       result = { ok: false, message: String((error as Error)?.message ?? error) };
     } finally {
@@ -851,7 +861,11 @@ export class BridgeHub {
     }
     this.setUpdateNotice({
       ...update,
-      state: result.ok ? "installed" : "failed",
+      state: result.ok
+        ? "restart_required"
+        : result.cancelled
+          ? "interrupted"
+          : "failed",
       message: result.ok ? undefined : result.message ?? "The installer failed.",
     });
     this.#logger.info(

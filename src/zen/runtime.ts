@@ -12,6 +12,7 @@ import {
 } from "../bridge/host.js";
 import { dataDirPath, type ZenMcpConfig } from "../config.js";
 import { SKILL_INSTALL_COMMAND } from "../onboard/skill-offer.js";
+import { SERVER_VERSION } from "../shared/brand.js";
 import type {
   AnswersResult,
   AskResult,
@@ -78,9 +79,12 @@ import {
 } from "./process-identity.js";
 import {
   checkForUpdate,
+  completedUpdateInstallPhase,
   detectPackageManager,
   PACKAGE_NAME,
+  readInstalledPackageVersion,
   readUpdatePromptState,
+  reconcilePendingUpdate,
   runInstaller,
   shouldPromptUpdate,
   updateCommand,
@@ -132,7 +136,10 @@ export interface ZenRuntimeOptions {
   /** Test seam: checks a release without contacting the npm registry. */
   checkUpdate?: () => Promise<UpdateInfo>;
   /** Test seam: replaces the global installer behind the browser bar. */
-  installUpdate?: () => Promise<{ ok: boolean; message?: string }>;
+  installUpdate?: (
+    version: string,
+    signal: AbortSignal
+  ) => Promise<{ ok: boolean; cancelled?: boolean; message?: string }>;
   /** Policy loaded by the caller; the browser bridge enforces it too. */
   policySnapshot?: PolicySnapshot;
   /** Policy file the browser bridge may re-read. */
@@ -280,7 +287,9 @@ export class ZenRuntime {
         options.policySnapshot ??
         loadPolicySnapshot({ legacy: options.config }),
       policyPath: options.policyPath ?? policyFilePath(),
-      installUpdate: options.installUpdate ?? (() => this.installUpdate()),
+      installUpdate:
+        options.installUpdate ??
+        ((version, signal) => this.installUpdate(version, signal)),
     });
   }
 
@@ -295,6 +304,28 @@ export class ZenRuntime {
    * Failures and older releases leave the banner untouched.
    */
   async checkForUpdates(options: { statePath?: string } = {}): Promise<void> {
+    const statePath = options.statePath ?? join(dataDirPath(), "update.json");
+    const savedState = readUpdatePromptState(statePath);
+    const packageVersion = readInstalledPackageVersion(process.argv[1] ?? "");
+    const verification = reconcilePendingUpdate(
+      savedState,
+      SERVER_VERSION,
+      packageVersion
+    );
+    if (verification.outcome) {
+      writeUpdatePromptState(statePath, verification.state);
+      const expectedVersion = verification.expectedVersion!;
+      this.hub.setUpdateNotice({
+        state: verification.outcome,
+        currentVersion: SERVER_VERSION,
+        latestVersion: expectedVersion,
+        message:
+          verification.outcome === "interrupted"
+            ? `Expected ${expectedVersion}; this server is ${SERVER_VERSION} and its package metadata is ${packageVersion ?? "unavailable"}. The previous install may be incomplete. Confirm no package-manager install is still running before repairing it.`
+            : undefined,
+      });
+      return;
+    }
     if (process.env.ZEN_MCP_NO_UPDATE_CHECK === "1") return;
     let info: UpdateInfo;
     try {
@@ -306,7 +337,6 @@ export class ZenRuntime {
       return;
     }
     if (!info.updateAvailable || !info.latestVersion) return;
-    const statePath = options.statePath ?? join(dataDirPath(), "update.json");
     const prompt = shouldPromptUpdate(
       readUpdatePromptState(statePath).promptedVersion,
       info.latestVersion
@@ -326,30 +356,68 @@ export class ZenRuntime {
    * reachable from an authenticated user click in the browser; no MCP tool
    * can call it.
    */
-  async installUpdate(): Promise<{ ok: boolean; message?: string }> {
+  async installUpdate(
+    version: string,
+    signal: AbortSignal,
+    options: { statePath?: string } = {}
+  ): Promise<{ ok: boolean; cancelled?: boolean; message?: string }> {
+    const statePath = options.statePath ?? join(dataDirPath(), "update.json");
+    const state = readUpdatePromptState(statePath);
+    if (
+      !writeUpdatePromptState(statePath, {
+        ...state,
+        pendingInstall: { version, phase: "running" },
+      })
+    ) {
+      return {
+        ok: false,
+        message: "Could not save update recovery state; installation was not started.",
+      };
+    }
     const manager = detectPackageManager();
-    const { command, args } = updateCommand(manager);
+    const { command, args } = updateCommand(manager, PACKAGE_NAME, version);
     this.#logger.info(
-      `installing ${PACKAGE_NAME}@latest with ${manager} from the browser bar`
+      `installing ${PACKAGE_NAME}@${version} with ${manager} from the browser bar`
     );
     // The package manager runs the new version's postinstall. A server owns
     // stdout for MCP, so never let that nested offer prompt there.
     process.env.ZEN_MCP_SKILL_DEFER = "1";
-    let code: number;
+    let result: { code: number; cancelled: boolean };
     try {
-      code = await runInstaller(command, args, { stdio: "ignore" });
+      result = await runInstaller(command, args, {
+        stdio: "ignore",
+        signal,
+      });
     } finally {
       delete process.env.ZEN_MCP_SKILL_DEFER;
     }
-    if (code !== 0) {
+    const phase = completedUpdateInstallPhase(result);
+    const saved = writeUpdatePromptState(statePath, {
+      ...state,
+      pendingInstall: { version, phase },
+    });
+    if (result.cancelled) {
       return {
         ok: false,
-        message: `${command} ${args.join(" ")} exited with code ${code}.`,
+        cancelled: true,
+        message: `Cancellation was sent to ${command}. Restart Zen MCP to verify whether ${version} was installed; the package manager may have changed files before it stopped.${saved ? "" : " Recovery state could not be updated."}`,
+      };
+    }
+    if (result.code !== 0) {
+      return {
+        ok: false,
+        message: `${command} ${args.join(" ")} exited with code ${result.code}; the install may be incomplete. Restart Zen MCP to verify the loaded and installed versions.${saved ? "" : " Recovery state could not be updated."}`,
+      };
+    }
+    if (!saved) {
+      return {
+        ok: false,
+        message: "The package manager exited successfully, but update recovery state could not be saved. Restart to verify the running version.",
       };
     }
     return {
       ok: true,
-      message: `Update installed. To add the agent skill, run: ${SKILL_INSTALL_COMMAND}`,
+      message: `Install command completed. Restart the MCP client to verify ${version}. To add the agent skill, run: ${SKILL_INSTALL_COMMAND}`,
     };
   }
 

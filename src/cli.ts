@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { Command, InvalidArgumentError } from "commander";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -44,12 +45,15 @@ import { createLogger } from "./utils/logger.js";
 import { runDoctor, type DoctorReport } from "./zen/doctor.js";
 import {
   checkForUpdate,
+  completedUpdateInstallPhase,
   detectPackageManager,
   isPackageManager,
   PACKAGE_MANAGERS,
   PACKAGE_NAME,
+  readUpdatePromptState,
   runInstaller,
   updateCommand,
+  writeUpdatePromptState,
   type PackageManager,
   type UpdateInfo,
 } from "./zen/updates.js";
@@ -406,26 +410,68 @@ async function update(options: {
   } else {
     manager = detectPackageManager();
   }
-  const { command, args } = updateCommand(manager);
+  const requestedVersion = info.latestVersion;
+  const { command, args } = updateCommand(
+    manager,
+    PACKAGE_NAME,
+    requestedVersion
+  );
   console.log(`Running: ${command} ${args.join(" ")}`);
+  const updateStatePath = join(dataDirPath(), "update.json");
+  const updateState = readUpdatePromptState(updateStatePath);
+  if (
+    !writeUpdatePromptState(updateStatePath, {
+      ...updateState,
+      pendingInstall: { version: requestedVersion, phase: "running" },
+    })
+  ) {
+    console.error("Could not save update recovery state; installation was not started.");
+    process.exitCode = 1;
+    return;
+  }
   // The package manager runs the new version's postinstall. Suppress that
   // nested offer; this process asks once the install has finished.
   process.env.ZEN_MCP_SKILL_DEFER = "1";
-  let code: number;
+  const controller = new AbortController();
+  let receivedSignal: "SIGINT" | "SIGTERM" | null = null;
+  const onInterrupt = (signal: "SIGINT" | "SIGTERM") => {
+    receivedSignal = signal;
+    controller.abort();
+  };
+  const onSigint = () => onInterrupt("SIGINT");
+  const onSigterm = () => onInterrupt("SIGTERM");
+  process.once("SIGINT", onSigint);
+  process.once("SIGTERM", onSigterm);
+  let result: { code: number; cancelled: boolean };
   try {
-    code = await runInstaller(command, args);
+    result = await runInstaller(command, args, { signal: controller.signal });
   } finally {
+    process.off("SIGINT", onSigint);
+    process.off("SIGTERM", onSigterm);
     delete process.env.ZEN_MCP_SKILL_DEFER;
   }
-  if (code !== 0) {
-    console.error(`Installer exited with code ${code}.`);
-    console.error(`Install manually: ${command} ${args.join(" ")}`);
+  const phase = completedUpdateInstallPhase(result);
+  const stateSaved = writeUpdatePromptState(updateStatePath, {
+    ...updateState,
+    pendingInstall: { version: requestedVersion, phase },
+  });
+  if (result.cancelled) {
+    console.error(
+      `Installation was cancelled. Restart Zen MCP to verify whether ${requestedVersion} was installed.${stateSaved ? "" : " Recovery state could not be updated."}`
+    );
+    process.exitCode = receivedSignal === "SIGTERM" ? 143 : 130;
+    return;
+  }
+  if (result.code !== 0) {
+    console.error(`Installer exited with code ${result.code}; the install may be incomplete.${stateSaved ? "" : " Recovery state could not be updated."}`);
+    console.error(`After confirming no installer remains active, run: ${command} ${args.join(" ")}`);
     process.exitCode = 1;
     return;
   }
   console.log(
-    "Installed. Restart any MCP client that runs `zen-mcp serve` to load " +
-      "the new version."
+    stateSaved
+      ? `Install command completed. Restart an MCP client that runs \`zen-mcp serve\` to verify ${requestedVersion}.`
+      : `Install command completed, but recovery state could not be saved. Restart and verify that the running version is ${requestedVersion}.`
   );
   await offerSkillInstall();
 }

@@ -101,7 +101,9 @@ export type UpdateNoticeState =
   | "prompt"
   | "icon"
   | "installing"
-  | "installed"
+  | "restart_required"
+  | "verified"
+  | "interrupted"
   | "failed";
 
 /**
@@ -112,7 +114,7 @@ export interface UiUpdateNotice {
   state: UpdateNoticeState;
   currentVersion: string;
   latestVersion: string;
-  /** Installer failure text, when state is "failed". */
+  /** Installer or recovery detail when the state needs operator attention. */
   message?: string;
 }
 
