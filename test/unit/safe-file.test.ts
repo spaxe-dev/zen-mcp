@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {
   chmodSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -13,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
+  atomicWritePrivate,
   ensurePrivateDir,
   readFileTextBounded,
 } from "../../src/utils/safe-file.js";
@@ -62,6 +64,24 @@ describe("bounded file reads", () => {
         symlinkSync(target, link);
         assert.throws(() => readFileTextBounded(link, 64), /symbolic link/i);
         assert.equal(readFileSync(target, "utf8"), "secret");
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  );
+});
+
+describe("atomic private writes", () => {
+  it(
+    "refuses to replace a dangling symbolic link",
+    { skip: process.platform === "win32" ? "symlink privileges vary" : false },
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), "zen-mcp-write-link-"));
+      const link = join(dir, "state.json");
+      try {
+        symlinkSync(join(dir, "missing-target.json"), link);
+        assert.throws(() => atomicWritePrivate(link, "{}\n"), /symbolic link/i);
+        assert.equal(lstatSync(link).isSymbolicLink(), true);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

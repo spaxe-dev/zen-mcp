@@ -2,7 +2,6 @@ import { randomBytes } from "node:crypto";
 import {
   chmodSync,
   closeSync,
-  existsSync,
   fsyncSync,
   fstatSync,
   lstatSync,
@@ -18,6 +17,16 @@ import { basename, dirname, join } from "node:path";
 
 export const PRIVATE_DIR_MODE = 0o700;
 export const PRIVATE_FILE_MODE = 0o600;
+
+/** Checks for a path entry without following symlinks, including dangling links. */
+export function lstatIfExists(target: string): ReturnType<typeof lstatSync> | undefined {
+  try {
+    return lstatSync(target);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+}
 
 /** Creates (or reuses) a data directory that only the current user can read. */
 export function ensurePrivateDir(dir: string): void {
@@ -36,10 +45,8 @@ export function ensurePrivateDir(dir: string): void {
 
 /** Refuses to replace symlinks or special files. */
 export function assertWritableTarget(target: string): void {
-  if (!existsSync(target)) {
-    return;
-  }
-  const stat = lstatSync(target);
+  const stat = lstatIfExists(target);
+  if (!stat) return;
   if (stat.isSymbolicLink()) {
     throw new Error(
       `Refusing to write ${target}: it is a symbolic link. Remove the link first.`

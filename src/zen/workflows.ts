@@ -1,8 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
-import { atomicWritePrivate, readFileTextBounded } from "../utils/safe-file.js";
+import { atomicWritePrivate, lstatIfExists, readFileTextBounded } from "../utils/safe-file.js";
 
 export const WORKFLOW_MAX_ITEMS = 50;
 export const WORKFLOW_MAX_STEPS = 30;
@@ -353,7 +352,7 @@ export class WorkflowStore {
   }
 
   #read(): { workflows: WorkflowFileRecord[] } {
-    if (!existsSync(this.path)) return { workflows: [] };
+    if (!lstatIfExists(this.path)) return { workflows: [] };
     let parsed: unknown;
     try {
       parsed = JSON.parse(readFileTextBounded(this.path, WORKFLOW_MAX_BYTES));

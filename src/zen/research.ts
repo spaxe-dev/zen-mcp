@@ -1,10 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import type { EvidenceBatchResult } from "../shared/protocol.js";
 import { normalizeWebUrl } from "../shared/url-policy.js";
-import { atomicWritePrivate, readFileTextBounded } from "../utils/safe-file.js";
+import { atomicWritePrivate, lstatIfExists, readFileTextBounded } from "../utils/safe-file.js";
 
 export const RESEARCH_MAX_PROJECTS = 100;
 export const RESEARCH_MAX_SOURCES = 20;
@@ -603,7 +602,7 @@ export class ResearchStore {
   }
 
   #read(): { projects: ResearchProject[] } {
-    if (!existsSync(this.path)) return { projects: [] };
+    if (!lstatIfExists(this.path)) return { projects: [] };
     let parsed: unknown;
     try {
       parsed = JSON.parse(readFileTextBounded(this.path, MAX_STORE_BYTES));

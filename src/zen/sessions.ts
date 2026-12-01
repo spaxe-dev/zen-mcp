@@ -1,7 +1,7 @@
-import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
   atomicWritePrivate,
+  lstatIfExists,
   readFileTextBounded,
 } from "../utils/safe-file.js";
 import type {
@@ -932,7 +932,7 @@ export class SessionStore {
 
   #read(): SessionsFile {
     const file = this.path;
-    if (!existsSync(file)) return { version: 1, sessions: [] };
+    if (!lstatIfExists(file)) return { version: 1, sessions: [] };
     let parsed: unknown;
     try {
       parsed = JSON.parse(readFileTextBounded(file, MAX_FILE_BYTES));
