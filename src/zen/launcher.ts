@@ -104,13 +104,13 @@ export function zenCandidates(
           "zen.exe"
         ),
         pathJoin(
-          env.LOCALAPPDATA ?? join(home, "AppData", "Local"),
+          env.LOCALAPPDATA ?? pathJoin(home, "AppData", "Local"),
           "Programs",
           "Zen Browser",
           "zen.exe"
         ),
         pathJoin(
-          env.LOCALAPPDATA ?? join(home, "AppData", "Local"),
+          env.LOCALAPPDATA ?? pathJoin(home, "AppData", "Local"),
           "Zen Browser",
           "zen.exe"
         ),
