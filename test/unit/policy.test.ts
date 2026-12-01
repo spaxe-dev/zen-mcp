@@ -141,6 +141,26 @@ describe("capability registry", () => {
     ]);
   });
 
+  it("requires browser evidence capabilities only when research snapshots include quotations", () => {
+    assert.deepEqual(
+      capabilitiesForTool("zen_research_save", { project: { sources: [], claims: [] } }),
+      ["research.write"]
+    );
+    assert.deepEqual(
+      capabilitiesForTool("zen_research_save", {
+        project: { claims: [{ evidence: [{ quote: "Q" }] }] },
+      }),
+      ["research.write", "nav.open", "page.evidence"]
+    );
+  });
+
+  it("keeps workflow checkpoints behind their own read and write capabilities", () => {
+    assert.deepEqual(capabilitiesForTool("zen_workflows"), ["workflow.read"]);
+    assert.deepEqual(capabilitiesForTool("zen_workflow_save"), ["workflow.write"]);
+    assert.equal(MUTATING_TOOLS.has("zen_workflow_save"), true);
+    assert.equal(MUTATING_TOOLS.has("zen_workflows"), false);
+  });
+
   it("offers no agent-facing way to write policy", () => {
     for (const tool of ALL_TOOL_NAMES) {
       assert.doesNotMatch(tool, /policy/i, tool);
@@ -175,7 +195,7 @@ describe("mode matrix", () => {
           CAPABILITY_IDS.filter((id) => MODE_MATRIX[mode][id]).length,
         ])
       ),
-      { restricted: 5, normal: 34, permissive: 42, full: 42 }
+      { restricted: 5, normal: 36, permissive: 46, full: 46 }
     );
   });
 

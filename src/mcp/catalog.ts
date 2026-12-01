@@ -46,6 +46,8 @@ const RESEARCH_TOOLS = [
   "zen_search_tabs",
   "zen_show_evidence",
   "zen_show_evidence_batch",
+  "zen_research_projects",
+  "zen_research_save",
   "zen_progress",
   "zen_events",
   "zen_config",
@@ -106,6 +108,7 @@ const FULL_ONLY_TOOLS = [
   "zen_template_apply",
   "zen_template_save",
   "zen_template_delete",
+  "zen_research_delete",
 ] as const;
 
 const CATEGORY_BY_TOOL: Record<string, ToolCategory> = {
@@ -129,6 +132,9 @@ const CATEGORY_BY_TOOL: Record<string, ToolCategory> = {
   zen_search_tabs: "reading",
   zen_show_evidence: "evidence",
   zen_show_evidence_batch: "evidence",
+  zen_research_projects: "sessions",
+  zen_research_save: "evidence",
+  zen_research_delete: "sessions",
   zen_clear_evidence: "evidence",
   zen_click: "interaction",
   zen_type: "interaction",
@@ -174,6 +180,9 @@ const KEYWORDS_BY_TOOL: Record<string, readonly string[]> = {
   zen_search_tabs: ["grep", "tabs", "mentions"],
   zen_show_evidence: ["cite", "citation", "quote", "verify"],
   zen_show_evidence_batch: ["cite", "citations", "batch", "verify"],
+  zen_research_projects: ["research", "project", "claims", "evidence", "resume"],
+  zen_research_save: ["research", "claim", "citation", "verify", "save"],
+  zen_research_delete: ["research", "project", "delete"],
   zen_tabs_audit: ["duplicates", "stale", "cleanup", "triage"],
   zen_tabs_group: ["folders", "domains", "organize"],
   zen_folder_create: ["group", "folder", "organize"],

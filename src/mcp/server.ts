@@ -42,6 +42,11 @@ import {
   type ToolExtra,
 } from "./progress.js";
 import { SessionStore } from "../zen/sessions.js";
+import {
+  prepareResearchSave,
+  ResearchStore,
+  researchSaveInputSchema,
+} from "../zen/research.js";
 import { auditTabs, planDomainFolders } from "../zen/tab-audit.js";
 import { TemplateStore } from "../zen/templates.js";
 import { BRAND, SERVER_NAME, SERVER_VERSION } from "../shared/brand.js";
@@ -391,6 +396,7 @@ export function createZenMcpServer(
     hub: runtime.hub,
     allowsUrl: allowsStoredUrl,
   });
+  const research = new ResearchStore(dataDir, allowsStoredUrl);
   const templates = new TemplateStore({
     dir: dataDir,
     hub: runtime.hub,
@@ -3078,6 +3084,213 @@ export function createZenMcpServer(
           name,
           deleted: sessions.delete(name),
         }),
+        { extra }
+      )
+  );
+
+  /* ------------------------------------------------------------------ *
+   * Research records
+   * ------------------------------------------------------------------ */
+
+  server.registerTool(
+    "zen_research_projects",
+    {
+      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_research_projects,
+      title: "Read saved research projects",
+      description: TOOL_DESCRIPTIONS.zen_research_projects,
+      inputSchema: {
+        action: z.enum(["list", "get"]),
+        projectId: z.string().uuid().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    ({ action, projectId, limit }, extra) =>
+      guarded(
+        "zen_research_projects",
+        { action, projectId, limit },
+        () => {
+          if (action === "list") {
+            return {
+              projects: research.list(limit),
+              project: null,
+              found: true,
+              filteredSources: 0,
+              filteredClaims: 0,
+              filteredRelationships: 0,
+            };
+          }
+          if (!projectId) throw new Error("projectId is required for action=get.");
+          const visible = research.get(projectId);
+          return {
+            projects: [],
+            project: visible?.project ?? null,
+            found: visible !== null,
+            filteredSources: visible?.filteredSources ?? 0,
+            filteredClaims: visible?.filteredClaims ?? 0,
+            filteredRelationships: visible?.filteredRelationships ?? 0,
+          };
+        },
+        { extra }
+      )
+  );
+
+  server.registerTool(
+    "zen_research_save",
+    {
+      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_research_save,
+      title: "Save an evidence-backed research snapshot",
+      description: TOOL_DESCRIPTIONS.zen_research_save,
+      inputSchema: {
+        project: researchSaveInputSchema.describe(
+          "Full bounded research snapshot. On updates, include projectId and expectedRevision from the latest read."
+        ),
+      },
+      annotations: { readOnlyHint: false },
+    },
+    ({ project }, extra) =>
+      guarded(
+        "zen_research_save",
+        { project },
+        async ({ signal, report }) => {
+          let draft = prepareResearchSave(project);
+          research.assertCanSave(draft.input);
+          if (draft.input.spaceId || draft.input.spaceName) {
+            await runtime.connect({ signal });
+            const spaces = await runtime.hub.listSpaces();
+            const linked = spaces.spaces.find((space) =>
+              (!draft.input.spaceId || space.id === draft.input.spaceId) &&
+              (!draft.input.spaceName || space.name?.toLowerCase() === draft.input.spaceName.trim().toLowerCase())
+            );
+            if (!linked) {
+              throw new Error("The linked Zen Space was not found; list spaces and pass a current id and name.");
+            }
+            draft = {
+              ...draft,
+              input: {
+                ...draft.input,
+                spaceId: linked.id,
+                spaceName: linked.name ?? draft.input.spaceName,
+              },
+            };
+          }
+          let batch = null;
+          if (draft.citations.length > 0) {
+            batch = await runtime.showEvidenceBatch({
+              citations: draft.citations.map((citation) => ({
+                url: citation.sourceUrl,
+                quote: citation.quote,
+                claim: `Claim ${citation.claimId}`,
+                ...(citation.context ? { context: citation.context } : {}),
+              })),
+              focus: false,
+              concurrency: 2,
+              signal,
+              onProgress: (completed, total) =>
+                report.report(
+                  completed,
+                  total,
+                  `checked ${completed} of ${total} quotations`
+                ),
+            });
+          }
+          const saved = research.save(draft, batch);
+          const verifiedQuotes = saved.verification.filter(
+            (item) => item.status === "quote_verified"
+          ).length;
+          return {
+            projectId: saved.project.id,
+            revision: saved.project.revision,
+            name: saved.project.name,
+            status: saved.project.status,
+            sourceCount: saved.project.sources.length,
+            claimCount: saved.project.claims.length,
+            verifiedQuotes,
+            unverifiedQuotes: saved.verification.length - verifiedQuotes,
+            verification: saved.verification,
+            verificationLimit:
+              "Quote verification confirms that text matched the page; it does not establish that a claim is true or that the quote logically supports it.",
+          };
+        },
+        { extra }
+      )
+  );
+
+  server.registerTool(
+    "zen_research_delete",
+    {
+      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_research_delete,
+      title: "Delete a saved research project",
+      description: TOOL_DESCRIPTIONS.zen_research_delete,
+      inputSchema: {
+        projectId: z.string().uuid(),
+        expectedRevision: z.number().int().min(1).max(1_000_000),
+      },
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+    ({ projectId, expectedRevision }, extra) =>
+      guarded(
+        "zen_research_delete",
+        { projectId, expectedRevision },
+        () => ({
+          projectId,
+          deleted: research.delete(projectId, expectedRevision),
+        }),
+        { extra }
+      )
+  );
+
+  /* ------------------------------------------------------------------ *
+   * Declarative workflow checkpoints
+   * ------------------------------------------------------------------ */
+
+  server.registerTool(
+    "zen_workflows",
+    {
+      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_workflows,
+      title: "Read saved workflows",
+      description: TOOL_DESCRIPTIONS.zen_workflows,
+      inputSchema: {
+        action: z.enum(["list", "get"]),
+        workflowId: z.string().uuid().optional(),
+        limit: z.number().int().min(1).max(50).optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    ({ action, workflowId, limit }, extra) =>
+      guarded(
+        "zen_workflows",
+        { action, workflowId, limit },
+        () => {
+          if (action === "list") {
+            return { workflows: workflows.list(limit), workflow: null, found: true };
+          }
+          if (!workflowId) throw new Error("workflowId is required for action=get.");
+          const workflow = workflows.get(workflowId);
+          return { workflows: [], workflow, found: workflow !== null };
+        },
+        { extra }
+      )
+  );
+
+  server.registerTool(
+    "zen_workflow_save",
+    {
+      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_workflow_save,
+      title: "Create or checkpoint a workflow",
+      description: TOOL_DESCRIPTIONS.zen_workflow_save,
+      inputSchema: {
+        workflow: workflowSaveInputSchema.describe(
+          "Bounded full workflow checkpoint. Updates require the current workflowId and expectedRevision."
+        ),
+      },
+      annotations: { readOnlyHint: false },
+    },
+    ({ workflow }, extra) =>
+      guarded(
+        "zen_workflow_save",
+        { workflow },
+        () => ({ workflow: workflows.save(prepareWorkflowSave(workflow)) }),
         { extra }
       )
   );

@@ -105,6 +105,12 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
     "Reopen a saved session with bounded, cancellable restore. Spaces are reused unless newSpaces; duplicate URLs skipped; tabs opened in background; folders and pins recreated. Partial work is reported with createdSpaceIds, skipped counts and no rollback claim; maxTabs defaults to 100.",
   zen_session_delete:
     "Delete a saved session. It never closes open tabs.",
+  zen_research_projects:
+    "List saved research projects or retrieve one by id. Current website policy filters sources, evidence and claims before returning them; quote verification confirms text presence, not factual truth.",
+  zen_research_save:
+    "Save or revise one bounded research snapshot. Zen MCP checks each supplied quotation against its source and derives quote status; source-quality and relationship judgments remain agent-assessed. Updating requires the current project id and revision.",
+  zen_research_delete:
+    "Delete a saved research project by id and current revision. This removes only the local research record; it does not change its Zen Space, tabs, or saved session.",
   zen_space_templates:
     "List built-in and user space templates, or pass a name for one template's folders and URLs.",
   zen_template_apply:

@@ -128,6 +128,9 @@ describe("MUTATING_TOOLS", () => {
       "zen_session_save",
       "zen_session_restore",
       "zen_session_delete",
+      "zen_research_save",
+      "zen_research_delete",
+      "zen_workflow_save",
       "zen_template_save",
       "zen_template_delete",
       "zen_template_apply",
@@ -201,6 +204,12 @@ describe("extractToolUrls", () => {
       ["https://example.com/a", "https://example.com/b"]
     );
     assert.deepEqual(extractToolUrls("zen_show_evidence_batch", {}), []);
+    assert.deepEqual(
+      extractToolUrls("zen_research_save", {
+        project: { sources: [{ url: "example.com/research" }] },
+      }),
+      ["https://example.com/research"]
+    );
   });
 
   it("returns every URL and ignores other tools", () => {
@@ -711,6 +720,7 @@ describe("ToolGuard.audit", () => {
           urlContains: "https://user:pass@example.com/private?token=secret#frag",
           quote: "A private quotation",
           context: "Private context",
+          project: { claims: [{ text: "A confidential research finding." }] },
         },
         urls: [
           "https://user:pass@example.com/private?token=secret#frag",
@@ -719,7 +729,7 @@ describe("ToolGuard.audit", () => {
     );
     const line = readFileSync(guard.auditPath, "utf8");
     const parsed = JSON.parse(line.trim()) as AuditRecord & {
-      args: { url: string; urlContains: string; quote: string; context: string };
+      args: { url: string; urlContains: string; quote: string; context: string; project: string };
     };
     assert.equal(parsed.args.url, "https://example.com/private");
     assert.equal(parsed.args.urlContains, "https://example.com/private");
@@ -731,8 +741,12 @@ describe("ToolGuard.audit", () => {
       parsed.args.context,
       /^<redacted \d+ chars sha256:[a-f0-9]{12}>$/
     );
+    assert.match(
+      parsed.args.project,
+      /^<redacted \d+ chars sha256:[a-f0-9]{12}>$/
+    );
     assert.deepEqual(parsed.urls, ["https://example.com/private"]);
-    assert.doesNotMatch(line, /token=secret|user:pass|private\?/);
+    assert.doesNotMatch(line, /token=secret|user:pass|private\?|confidential research finding/);
   });
 
   it("redacts URL secrets inside error messages", () => {
