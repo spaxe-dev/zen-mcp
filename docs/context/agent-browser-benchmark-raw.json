@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "metadata": {
+    "benchmarkId": "zen-mcp-browser-agent-ab-2026-12-01",
+    "status": "blocked-no-provider-or-zen-connection",
+    "recordedAt": "2026-12-01",
+    "conditions": {
+      "A": {
+        "label": "A",
+        "model": null,
+        "provider": null,
+        "agent": null,
+        "config": null,
+        "surface": null,
+        "commit": null,
+        "os": null,
+        "node": null,
+        "zen": null,
+        "client": null,
+        "startingConditions": null
+      },
+      "B": {
+        "label": "B",
+        "model": null,
+        "provider": null,
+        "agent": null,
+        "config": null,
+        "surface": null,
+        "commit": null,
+        "os": null,
+        "node": null,
+        "zen": null,
+        "client": null,
+        "startingConditions": null
+      }
+    },
+    "blocker": "No provider and no Zen MCP connection were available. The original ten task prompts and A/B condition specification were not supplied in the available task context. No actual trials were run."
+  },
+  "tasks": [
+    { "id": "multi-source-research", "name": "multi-source research" },
+    { "id": "product-comparison", "name": "product comparison" },
+    { "id": "technical-documentation-investigation", "name": "technical documentation investigation" },
+    { "id": "github-repository-investigation", "name": "GitHub repository investigation" },
+    { "id": "specific-information-complex-page", "name": "finding specific information on a complex page" },
+    { "id": "conflicting-sources", "name": "comparing conflicting sources" },
+    { "id": "verified-quotations", "name": "collecting and verifying quotations" },
+    { "id": "multi-tab-research", "name": "multi-tab research" },
+    { "id": "dynamic-websites", "name": "navigating dynamic websites" },
+    { "id": "organize-sources-zen-workspace", "name": "organizing sources into a Zen workspace" }
+  ],
+  "records": []
+}

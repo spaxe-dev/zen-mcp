@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "benchmarkId": "zen-mcp-browser-agent-ab-2026-12-01",
+  "sourceRecords": 0,
+  "pairedTasks": 0,
+  "byCondition": {
+    "A": {
+      "taskRows": 0,
+      "completion": {
+        "completed": 0,
+        "total": 0,
+        "rate": null
+      },
+      "correctness": {
+        "correct": 0,
+        "total": 0,
+        "rate": null
+      },
+      "citationAccuracy": {
+        "accurate": 0,
+        "checked": 0,
+        "rate": null
+      },
+      "calls": null,
+      "measuredProviderTokens": {
+        "total": null,
+        "available": 0,
+        "rows": 0
+      },
+      "tokenEstimates": {
+        "total": null,
+        "available": 0,
+        "rows": 0
+      },
+      "durationMs": null,
+      "failures": null,
+      "humanInterventions": null,
+      "contextConsumption": {
+        "measuredTokens": {
+          "total": null,
+          "available": 0,
+          "rows": 0
+        },
+        "estimatedTokens": {
+          "total": null,
+          "available": 0,
+          "rows": 0
+        },
+        "characters": {
+          "total": null,
+          "available": 0,
+          "rows": 0
+        }
+      }
+    },
+    "B": {
+      "taskRows": 0,
+      "completion": {
+        "completed": 0,
+        "total": 0,
+        "rate": null
+      },
+      "correctness": {
+        "correct": 0,
+        "total": 0,
+        "rate": null
+      },
+      "citationAccuracy": {
+        "accurate": 0,
+        "checked": 0,
+        "rate": null
+      },
+      "calls": null,
+      "measuredProviderTokens": {
+        "total": null,
+        "available": 0,
+        "rows": 0
+      },
+      "tokenEstimates": {
+        "total": null,
+        "available": 0,
+        "rows": 0
+      },
+      "durationMs": null,
+      "failures": null,
+      "humanInterventions": null,
+      "contextConsumption": {
+        "measuredTokens": {
+          "total": null,
+          "available": 0,
+          "rows": 0
+        },
+        "estimatedTokens": {
+          "total": null,
+          "available": 0,
+          "rows": 0
+        },
+        "characters": {
+          "total": null,
+          "available": 0,
+          "rows": 0
+        }
+      }
+    }
+  }
+}
