@@ -1,6 +1,6 @@
 # Tools, resources, and prompts
 
-Zen MCP exposes 55 tools over MCP. The default `research` surface lists 17 of them; `core` lists 38 and `full` lists all 55. Every listed tool declares an `outputSchema` except `zen_tools_use`, which returns the target tool's result unchanged. The project is pre-1.0, so the tool surface can change between releases.
+Zen MCP exposes 60 tools over MCP. The default `research` surface lists 19 of them; `core` lists 42 and `full` lists all 60. Every listed tool declares an `outputSchema` except `zen_tools_use`, which returns the target tool's result unchanged. The project is pre-1.0, so the tool surface can change between releases.
 
 Capabilities outside the active surface are discoverable and callable: `zen_tools_search` finds a tool and returns its schema, `zen_tools_use` invokes it with normal policy and audit, and `zen://capabilities` lists everything. See [configuration.md](configuration.md#tool-surface) for the `toolSurface` setting.
 
@@ -55,6 +55,9 @@ For read formats and Evidence Mode behavior, see [reading-and-evidence.md](readi
 | `zen_search_tabs` | Search up to 30 open tabs (20 by default) for the same text, two at a time |
 | `zen_show_evidence` | Reuse a source in the background, find a cited quote, scroll to it, and mark it |
 | `zen_show_evidence_batch` | Verify up to 20 citations in one call with per-citation results |
+| `zen_research_projects` | List saved research projects or read one project by id |
+| `zen_research_save` | Create or revise bounded source, claim, quotation and relationship records; quotations are rechecked through Evidence Mode |
+| `zen_research_delete` | Delete a project with its current revision |
 | `zen_clear_evidence` | Remove Evidence Mode overlays from one tab or every tracked tab |
 | `zen_tabs_audit` | Find duplicate, stale, and domain-clustered tabs |
 | `zen_tabs_group` | Create one folder per domain for ungrouped tabs |
@@ -130,6 +133,13 @@ Text, URL, and title matching ignore case. A timeout is a normal result with `ma
 | `zen_template_save` | Save a live space as a reusable template |
 | `zen_template_delete` | Delete a user template |
 
+## Workflow checkpoints
+
+| Tool | What it does |
+| --- | --- |
+| `zen_workflows` | List checkpoints or read one saved workflow by id |
+| `zen_workflow_save` | Create or revise a bounded workflow plan and checkpoint agent-reported step outcomes; interrupted steps require explicit recovery and are never replayed automatically |
+
 ## Policy
 
 | Tool | What it does |
@@ -142,8 +152,8 @@ Text, URL, and title matching ignore case. A timeout is a normal result with `ma
 The MCP guard applies the capability policy before a tool runs:
 
 - **The capability policy** (`policy.json`) names every tool and bridge operation in one registry and evaluates it deterministically. The default when no file exists is `restricted`; `normal`, `permissive` and `full` add capabilities. Explicit per-capability allow/deny entries and deny-only permanent restrictions always take precedence over the mode. Unknown capabilities, permanent denies (downloads, internal pages, cookies, passwords, settings, extensions, browsing data, profile filesystem, DevTools, uploads, software install, screenshots) and website blocks are never overridden by a later rule. See [configuration.md](configuration.md#capability-policy) for the file and CLI, and [security.md](security.md#capability-policy) for the threat model.
-- **Legacy `readOnly`** blocks the 32 tools that change browser, server, persisted, or on-screen state when no policy file exists: `zen_launch`, space create/switch/delete, tab open/close/select, folder create/add, pin, essentials, Glance, split view/close, `zen_click`, `zen_type`, clipboard write, watch add/remove, session save/restore/delete, template save/apply/delete, tab grouping, the three evidence tools, and `zen_progress`, `zen_ask`, and `zen_notify`. It is migrated to deny-only restrictions by `zen-mcp policy init`. A read-only server also refuses to auto-launch Zen.
-- **Read-only mode only blocks the mutating set.** `zen_read_page`, `zen_read_pages`, `zen_find_text`, `zen_search_tabs`, history, bookmarks, status, lists, `zen_events`, `zen_answers`, `zen_config`, and `zen_audit_tail` keep working. Session and template listings can still show stored URLs.
+- **Legacy `readOnly`** blocks the 35 tools that change browser, server, persisted, or on-screen state when no policy file exists: `zen_launch`, space create/switch/delete, tab open/close/select, folder create/add, pin, essentials, Glance, split view/close, `zen_click`, `zen_type`, clipboard write, watch add/remove, session save/restore/delete, template save/apply/delete, tab grouping, the three evidence tools, research save/delete, workflow save, and `zen_progress`, `zen_ask`, and `zen_notify`. It is migrated to deny-only restrictions by `zen-mcp policy init`. A read-only server also refuses to auto-launch Zen.
+- **Read-only mode only blocks the mutating set.** `zen_read_page`, `zen_read_pages`, `zen_find_text`, `zen_search_tabs`, history, bookmarks, status, lists, `zen_events`, `zen_answers`, `zen_config`, and `zen_audit_tail` keep working. Session, template and research project listings can still show stored URLs.
 - **Website rules and the legacy `allowedDomains` allowlist** use the same canonical host matcher. In Phase 1, policy website rules check the URLs a tool carries, such as opens, Glance and evidence. The existing runtime checks still cover the tab URL, target frame URL, and any link target before `zen_click` or `zen_type` acts, omit off-list frames from reads, and recheck after navigation. An empty list allows everything. A bare host matches itself and its subdomains; `*.example.com` matches subdomains only. URL checks happen before the action and again after `zen_tabs_open` returns; a redirect that happens later, such as a slow script or meta refresh, can still leave the tab on another host. Reads recheck the tab URL before returning content.
 - **The audit log** records tool calls, including calls blocked by the capability policy, read-only mode or the allowlist, and resource reads under `resource:<uri>`. Policy records include `capability`, `mode`, `policyRevision` and `policySource`. Calls rejected by input schema validation are logged as `invalid_args` with `executed: false`, both for direct calls and for calls routed through `zen_tools_use`; sensitive arguments such as page text stay redacted. `executed` reports whether the handler returned a result; `ok` reports whether that result succeeded. Evidence batch entries add `citationsVerified`, `citationsFailed`, and `outcome` (`success`, `partial`, or `failed`), so a batch with a failed citation is not logged as full success.
 
@@ -186,11 +196,12 @@ Six MCP resources expose live state as JSON: `zen://status`, `zen://spaces`, `ze
 
 Resources are read on demand. They are not tool calls, so they bypass the tool guard and are not filtered by the capability policy, `readOnly` or `allowedDomains`. Each read is audited with the tool name `resource:<uri>` and no arguments. Resources backed by live browser state still go through the bridge, so consent and Pause apply. `zen://questions` reports server-side state and remains readable while paused. A failed read returns a JSON payload with an `error` string instead of failing the resource request.
 
-Three prompts set up common jobs:
+Four prompts set up common jobs:
 
 - `zen_github_triage` for notifications and pull requests.
 - `zen_research_brief` for a source-backed brief.
 - `zen_clean_tabs` for tab cleanup with a session saved first.
+- `zen_workspace_handoff` for a source-backed handoff organized in a named Space and Folder.
 
 ## Client-visible behavior
 

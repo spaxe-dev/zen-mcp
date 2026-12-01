@@ -8,6 +8,12 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- Persistent research projects store bounded sources, claims, quotations and relationships. Saving rechecks quotations through Evidence Mode, records quote-match provenance and uses optimistic revisions; reads reapply website policy and deletion requires the current revision.
+- Revisioned workflow checkpoints validate bounded allowlisted dependency graphs and safe project, session and Space references. Interrupted in-flight steps require explicit recovery; checkpoints store no step arguments or page data and never execute or replay steps.
+- The research brief prompt now guides source collection, quotation verification, synthesis and resumable project storage. `zen_workspace_handoff` guides collection in a named Space and Folder with a cited handoff.
+- Updater recovery verifies the loaded server and installed package against the requested version, persists interrupted-install state, and prevents automatic retry after interruption.
+
+
 - A capability policy at `policy.json` with four cumulative modes
   (`restricted`, `normal`, `permissive`, `full`), explicit per-capability
   allow/deny overrides, deny-only permanent restrictions and website
@@ -124,6 +130,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+
 - A consumer skill offer on the install and setup paths. A fresh `npm install`,
   `zen-mcp setup`, `zen-mcp onboard`, and a successful `zen-mcp update` now ask
   whether to install the `zen-mcp` agent skill. Answering yes runs
@@ -141,6 +148,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [0.6.0] - 2026-11-20
 
 ### Added
+
 
 - Configurable tool surfaces. The default `research` surface exposes 17 tools
   for orienting, background research, reads, evidence and handover. `core`
@@ -276,6 +284,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+
 - `zen_read_page` accepts `format: "interactive"`. It returns up to 200 visible
   controls with short refs, including labels, roles, input types, current
   values, and state flags. The scan covers form controls, common ARIA controls,
@@ -322,6 +331,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+
 - `zen-mcp onboard` now covers 28 MCP clients. Alongside the original nine it
   knows OpenCode, oh-my-pi (OMP), DeepSeek Harness (DSH), ZCode (Z.ai), Roo
   Code, Kilo Code, Continue, Amp, Crush, Qwen Code, Kiro, Warp, Copilot CLI,
@@ -340,6 +350,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [0.3.3] - 2026-11-02
 
 ### Added
+
 
 - `zen-mcp onboard` lists common MCP clients, preselects the ones found on
   this machine, and merges a `zen-mcp` stdio server into each selected
@@ -409,6 +420,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 ## [0.3.0]
 
 ### Added
+
 
 - An owned browser model. Zen MCP launches its own Zen window, proves with a
   per-launch identity that the browser on the Marionette port is the one it

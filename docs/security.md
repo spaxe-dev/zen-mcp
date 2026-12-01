@@ -59,9 +59,9 @@ The banner in Zen has a Pause button. Pausing rejects pending bridge requests, h
 
 A command that is already executing in Zen when Pause is pressed may still finish in the browser. The server drops its result and rejects later requests. Pause is held in memory, is not persisted, and does not remove evidence overlays that are already visible.
 
-`readOnly` blocks the complete mutating tool set: `zen_launch` and 31 other tools covering spaces, tabs, folders, pins, essentials, split view, Glance, page clicks and typing, clipboard writes, watches, sessions, templates, tab grouping, evidence operations, and the on-screen progress, question, and notification cards. Reads, lists, status, events, collected answers, and the audit log keep working. A read-only server also refuses to auto-launch Zen, so it never starts a process or creates a profile. When no `policy.json` exists, `readOnly` is translated in memory to deny-only capability restrictions, so the tool set is unchanged.
+`readOnly` blocks the complete mutating tool set: `zen_launch` and 34 other tools covering spaces, tabs, folders, pins, essentials, split view, Glance, page clicks and typing, clipboard writes, watches, sessions, templates, tab grouping, evidence operations, and the on-screen progress, question, and notification cards, research writes and workflow checkpoint writes. Reads, lists, status, events, collected answers, and the audit log keep working. A read-only server also refuses to auto-launch Zen, so it never starts a process or creates a profile. When no `policy.json` exists, `readOnly` is translated in memory to deny-only capability restrictions, so the tool set is unchanged.
 
-Read-only mode is not a confidentiality boundary. Session and template listings still return stored URLs, and page reads still return page text. Use Pause when the user wants to stop browser access entirely.
+Read-only mode is not a confidentiality boundary. Session, template and research project listings still return stored URLs, and page reads still return page text. Use Pause when the user wants to stop browser access entirely.
 
 ### Capability policy
 
@@ -151,7 +151,7 @@ Argument summaries are bounded by depth (3) and array length (20). URLs keep onl
 
 The file is owner-only where POSIX modes apply, rotates at 5 MB with one backup, and a write failure is reported to stderr once without failing the tool call.
 
-Sessions and templates are written atomically with owner-only permissions. The directory is created `0700`, files `0600`, writes use a random `O_EXCL` temp file followed by rename, and a symlink at the target is refused rather than followed. Windows does not apply POSIX mode bits the same way, so the permission guarantee there is best effort.
+Sessions, templates, research projects and workflow checkpoints are written atomically with owner-only permissions. The directory is created `0700`, files `0600`, writes use a random `O_EXCL` temp file followed by rename, and a symlink at the target is refused rather than followed. Windows does not apply POSIX mode bits the same way, so the permission guarantee there is best effort.
 
 ### Resources
 
