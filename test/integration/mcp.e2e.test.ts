@@ -1848,6 +1848,13 @@ describe(
     });
 
     it("saves, verifies, resumes and deletes an evidence-backed research project", async () => {
+      if (!spaceId) {
+        const created = await call("zen_space_create", {
+          name: TEST_SPACE_NAME,
+          icon: "🧪",
+        });
+        spaceId = created.space.id;
+      }
       const name = `Research ${process.pid}-${Date.now()}`;
       const workflowName = `Research checkpoint ${process.pid}-${Date.now()}`;
       const workflowSteps = {
