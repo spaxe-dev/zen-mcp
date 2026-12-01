@@ -67,6 +67,8 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- Updated the transitive `cross-spawn` dependency to 7.1.2 to address a
+  Windows command-injection vulnerability in batch-file spawning.
 - Windows config lookup now falls back to the standard roaming AppData
   directory when `APPDATA` is unset, matching the documented config location.
 - Corrected the documented version drift in `docs/handoff/surface.md` and
