@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import net from "node:net";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, posix, resolve, win32 } from "node:path";
 import { dataDirPath, type ZenMcpConfig } from "../config.js";
 import { createLogger } from "../utils/logger.js";
 
@@ -88,24 +88,29 @@ export function findZenExecutable(config: Pick<ZenMcpConfig, "zenPath">): string
   );
 }
 
-function zenCandidates(): string[] {
-  switch (process.platform) {
+export function zenCandidates(
+  platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+  home = homedir()
+): string[] {
+  const pathJoin = platform === "win32" ? win32.join : posix.join;
+  switch (platform) {
     case "win32":
       return [
-        join(process.env.ProgramFiles ?? "C:\\Program Files", "Zen Browser", "zen.exe"),
-        join(
-          process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)",
+        pathJoin(env.ProgramFiles ?? "C:\\Program Files", "Zen Browser", "zen.exe"),
+        pathJoin(
+          env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)",
           "Zen Browser",
           "zen.exe"
         ),
-        join(
-          process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"),
+        pathJoin(
+          env.LOCALAPPDATA ?? join(home, "AppData", "Local"),
           "Programs",
           "Zen Browser",
           "zen.exe"
         ),
-        join(
-          process.env.LOCALAPPDATA ?? join(homedir(), "AppData", "Local"),
+        pathJoin(
+          env.LOCALAPPDATA ?? join(home, "AppData", "Local"),
           "Zen Browser",
           "zen.exe"
         ),
@@ -113,7 +118,7 @@ function zenCandidates(): string[] {
     case "darwin":
       return [
         "/Applications/Zen Browser.app/Contents/MacOS/zen",
-        join(homedir(), "Applications", "Zen Browser.app", "Contents", "MacOS", "zen"),
+        pathJoin(home, "Applications", "Zen Browser.app", "Contents", "MacOS", "zen"),
       ];
     default:
       return [
@@ -122,8 +127,8 @@ function zenCandidates(): string[] {
         "/opt/zen/zen",
         "/usr/lib/zen/zen",
         "/var/lib/flatpak/exports/bin/app.zen_browser.zen",
-        join(
-          homedir(),
+        pathJoin(
+          home,
           ".local/share/flatpak/exports/bin/app.zen_browser.zen"
         ),
         "/snap/bin/zen-browser",

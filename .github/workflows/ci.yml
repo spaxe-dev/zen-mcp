@@ -7,6 +7,30 @@ on:
   workflow_dispatch:
 
 jobs:
+  node20-engine-floor:
+    name: Node 20 is below the package minimum
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Confirm npm rejects Node 20 for the Node 22 package floor
+        shell: bash
+        run: |
+          output=$(npm ci --ignore-scripts --engine-strict 2>&1) && {
+            echo "::error::npm unexpectedly accepted Node 20 despite engines.node >=22"
+            exit 1
+          }
+          printf '%s\n' "$output"
+          if ! grep -q 'EBADENGINE' <<<"$output"; then
+            echo "::error::npm failed for a reason other than the package engine floor"
+            exit 1
+          fi
+
   test:
     name: ${{ matrix.os }} / Node ${{ matrix.node }}
     runs-on: ${{ matrix.os }}
