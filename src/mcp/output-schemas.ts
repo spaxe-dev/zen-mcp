@@ -1321,6 +1321,8 @@ export const TOOL_OUTPUT_SCHEMAS = {
     claimCount: z.number(),
     verifiedQuotes: z.number(),
     unverifiedQuotes: z.number(),
+    openedTabs: z.number(),
+    reusedTabs: z.number(),
     verification: z.array(z.looseObject({
       claimId: z.string(),
       sourceId: z.string(),
@@ -1369,6 +1371,8 @@ export const TOOL_OUTPUT_SCHEMAS = {
           id: z.string(),
           tool: z.string(),
           status: workflowStepOutputSchema.shape.status,
+          statusProvenance: workflowStepOutputSchema.shape.statusProvenance,
+          executed: z.boolean(),
           attempts: z.number(),
           failureCode: z.string().nullable(),
         })

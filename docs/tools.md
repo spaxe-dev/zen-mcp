@@ -138,8 +138,49 @@ Text, URL, and title matching ignore case. A timeout is a normal result with `ma
 | Tool | What it does |
 | --- | --- |
 | `zen_workflows` | List checkpoints or read one saved workflow by id |
-| `zen_workflow_save` | Create or revise a bounded workflow plan and checkpoint agent-reported step outcomes; interrupted steps require explicit recovery and are never replayed automatically |
-| `zen_workflow_run` | Run or cancel a saved workflow. Steps execute in dependency order over the guarded tool path; arguments are supplied per run and never stored. Cancellation and interruption mark uncertain steps `unknown` for explicit recovery |
+| `zen_workflow_save` | Create or revise a bounded workflow plan and checkpoint agent-reported step outcomes. Editing is rejected while that workflow has a local run in progress; interrupted steps require explicit recovery and are never replayed automatically |
+| `zen_workflow_run` | Run or cancel a saved workflow. Steps execute in dependency order over the guarded tool path; arguments are supplied per run and never stored. Run limits can only tighten the workflow's fixed bounds. A proven pre-dispatch denial stays pending; a dispatched uncertain or cancelled step stays `unknown` for explicit recovery. A run with no pending steps is refused so it cannot report completed without executing anything |
+
+`zen_workflow_run` accepts `limits` that may tighten but never widen the
+workflow's bounds: `maxSteps`, `maxConcurrency`, `maxDurationMs`,
+`maxRetriesPerStep`, `maxTotalRetries`, `maxTabsCreated`,
+`maxSourcesCollected` and `maxIntermediateResultBytes`. `maxCheckpointBytes`
+and the workflow's own limits are fixed when the workflow is created.
+
+A denial that is proven to happen before dispatch (policy, Pause, consent,
+capability, invalid arguments) leaves the step `pending` and stops the run as
+`blocked`; it is not a recovery case. Each retry, and each resume that follows
+an explicit `observed_not_applied` resolution, spends the per-step retry budget
+and the workflow-wide retry budget, which includes earlier runs, and is
+refused once either is exhausted. An outcome that dispatched but cannot be
+verified — including cancellation or interruption of in-flight work — records
+the step `unknown` and sets `recoveryRequired`; resolve it explicitly with
+`zen_workflow_save`, because it is never replayed automatically.
+
+Checkpoint state is agent-reported, and the run result never upgrades it. Each
+step in a run result carries `statusProvenance: "agent_reported"` and an
+`executed` flag: `false` means the step was already completed in the saved
+checkpoint (by an earlier agent edit or run) rather than dispatched by this run.
+Because a checkpoint can arrive fully completed, a run with no `pending` steps
+is refused instead of returning a zero-step `completed` outcome.
+
+Cancellation wakes the scheduler immediately and aborts in-flight steps; it
+does not wait for `maxDurationMs`. Steps that do not settle within a short
+grace are recorded `unknown`, and their pre-dispatch resource upper bound is
+added to the persisted run usage so a later resume cannot under-count work
+that may have reached the browser. That reservation is conservative, not a
+claim of what happened, and it is never rolled back. The persisted run records
+`cancelRequestedAt` when the cancel was requested and `finishedAt` when the run
+stopped unwinding; a run stopped by the duration bound reports `timed_out`
+with a null `cancelRequestedAt`. Whichever is observed first wins: a deadline
+that fires after a cancellation was requested does not relabel the run, and a
+cancellation requested after the deadline fired leaves it `timed_out`.
+
+Tabs opened by a research save's Evidence Mode count against
+`maxTabsCreated`: each citation can open at most one tab, existing tabs are
+reused, and the observed `openedTabs` is what usage records. A save whose
+citation upper bound exceeds the remaining tab budget is blocked before
+dispatch rather than opening tabs past the cap.
 
 ## Policy
 

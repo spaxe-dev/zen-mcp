@@ -42,6 +42,32 @@ export const WORKFLOW_STOP_CODES: ReadonlySet<string> = new Set([
   ...WORKFLOW_PRE_EXECUTION_CODES,
 ]);
 
+/** Internal provenance attached to a guarded tool error result. */
+export type WorkflowToolErrorAttribution = {
+  code: string;
+  execution: "rejected_before_execution" | "after_dispatch";
+};
+
+/**
+ * Classifies a guarded tool error result for the workflow executor.
+ *
+ * The guard proves the dispatch boundary itself: a denial raised before the
+ * handler runs never reached a mutation (`not_applied`), while a cancellation
+ * observed after dispatch may still commit late browser work (`unknown`). When
+ * no attribution is available, only a known pre-execution code is trusted; any
+ * other code stays `unknown` so an unproven outcome is never replayed.
+ */
+export function classifyWorkflowToolError(
+  attribution: WorkflowToolErrorAttribution | null,
+  parsedCode: string | null
+): { notApplied: boolean; failureCode: string } {
+  const failureCode = attribution?.code ?? parsedCode ?? "tool_error";
+  const notApplied = attribution
+    ? attribution.execution === "rejected_before_execution"
+    : WORKFLOW_PRE_EXECUTION_CODES.has(failureCode);
+  return { notApplied, failureCode };
+}
+
 export type WorkflowStepUsage = {
   tabsCreated?: number;
   sourcesCollected?: number;
@@ -343,6 +369,14 @@ export function projectWorkflowResult(
       const claimCount = numberAt(result, "claimCount");
       const verifiedQuotes = numberAt(result, "verifiedQuotes");
       const unverifiedQuotes = numberAt(result, "unverifiedQuotes");
+      // Evidence Mode checks quotations in the background and may open source
+      // tabs. `openedTabs` is the observed count; the citation count is only an
+      // upper bound because existing tabs are reused, so it must not be used as
+      // usage.
+      const openedTabs =
+        typeof result.openedTabs === "number" ? result.openedTabs : 0;
+      const reusedTabs =
+        typeof result.reusedTabs === "number" ? result.reusedTabs : 0;
       return completed(
         {
           projectId,
@@ -351,8 +385,10 @@ export function projectWorkflowResult(
           claimCount,
           verifiedQuotes,
           unverifiedQuotes,
+          openedTabs,
+          reusedTabs,
         },
-        { sourcesCollected: sourceCount },
+        { sourcesCollected: sourceCount, tabsCreated: openedTabs },
         "completed",
         { kind: "research", id: projectId }
       );

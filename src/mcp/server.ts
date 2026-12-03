@@ -62,11 +62,16 @@ import {
   type WorkflowStepOutcome,
 } from "../zen/workflow-executor.js";
 import {
-  WORKFLOW_PRE_EXECUTION_CODES,
+  classifyWorkflowToolError,
   projectWorkflowResult,
   validateProjectedOutput,
 } from "../zen/workflow-projection.js";
 import { workflowLimitsInputSchema } from "../zen/workflow-limits.js";
+import {
+  attributeToolError,
+  toolErrorAttribution,
+  type ToolErrorExecution,
+} from "./tool-error-attribution.js";
 import { BRAND, SERVER_NAME, SERVER_VERSION } from "../shared/brand.js";
 import { errorMetadata } from "../shared/errors.js";
 import {
@@ -122,6 +127,26 @@ function workflowToolError(
   } catch {
     return { code: "tool_error", message: text.slice(0, 500) };
   }
+}
+
+/**
+ * Upper bound on the tabs a research save's Evidence Mode may open: each
+ * citation can open at most one tab and existing tabs are reused, so the
+ * citation count bounds the result without equalling it.
+ */
+function researchEvidenceCount(project: unknown): number {
+  if (project === null || typeof project !== "object" || Array.isArray(project)) {
+    return 0;
+  }
+  const claims = (project as Record<string, unknown>).claims;
+  if (!Array.isArray(claims)) return 0;
+  let total = 0;
+  for (const claim of claims) {
+    if (claim === null || typeof claim !== "object" || Array.isArray(claim)) continue;
+    const evidence = (claim as Record<string, unknown>).evidence;
+    if (Array.isArray(evidence)) total += evidence.length;
+  }
+  return total;
 }
 
 /** Reads the structured value of a guarded tool result. */
@@ -721,7 +746,7 @@ export function createZenMcpServer(
         )
       );
       logToolEvent("warning", tool, "cancelled", error.message);
-      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool));
+      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool), "rejected_before_execution");
     }
     if (runtime.paused && !PAUSED_ALLOWED.has(tool)) {
       const error = new BridgeRequestError(
@@ -748,7 +773,7 @@ export function createZenMcpServer(
         )
       );
       logToolEvent("warning", tool, "paused", error.message);
-      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool));
+      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool), "rejected_before_execution");
     }
     try {
       const extra = options.urls ? await options.urls() : [];
@@ -773,7 +798,7 @@ export function createZenMcpServer(
         )
       );
       logToolEvent("warning", tool, errorCode(error), describeError(error));
-      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool));
+      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool), "rejected_before_execution");
     }
 
     const auditStarted = guard.audit(
@@ -800,7 +825,7 @@ export function createZenMcpServer(
         "The audit log could not record this request, so browser work was not started."
       );
       logToolEvent("error", tool, error.code, error.message);
-      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool));
+      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool), "rejected_before_execution");
     }
 
     let abandoned = false;
@@ -895,7 +920,7 @@ export function createZenMcpServer(
         code,
         describeError(failure)
       );
-      return errorResult(failure, STRUCTURED_ERROR_TOOLS.has(tool));
+      return errorResult(failure, STRUCTURED_ERROR_TOOLS.has(tool), "after_dispatch");
     }
   };
 
@@ -3261,6 +3286,8 @@ export function createZenMcpServer(
             claimCount: saved.project.claims.length,
             verifiedQuotes,
             unverifiedQuotes: saved.verification.length - verifiedQuotes,
+            openedTabs: batch?.openedTabs ?? 0,
+            reusedTabs: batch?.reusedTabs ?? 0,
             verification: saved.verification,
             verificationLimit:
               "Quote verification confirms that text matched the page; it does not establish that a claim is true or that the quote logically supports it.",
@@ -3344,7 +3371,18 @@ export function createZenMcpServer(
       guarded(
         "zen_workflow_save",
         { workflow },
-        () => ({ workflow: workflows.save(prepareWorkflowSave(workflow)) }),
+        () => {
+          // The executor persists step transitions through the store directly.
+          // An agent edit that lands mid-run would either lose that write to an
+          // optimistic-revision conflict or leave a stale running step, so
+          // reject it while a local run owns this workflow.
+          if (workflow.workflowId && isWorkflowRunning(workflow.workflowId)) {
+            throw new Error(
+              "This workflow is running locally; wait for it to finish or cancel it before editing the checkpoint."
+            );
+          }
+          return { workflow: workflows.save(prepareWorkflowSave(workflow)) };
+        },
         { extra }
       )
   );
@@ -3376,8 +3414,11 @@ export function createZenMcpServer(
             "Per-step arguments keyed by step id. Supplied for this run only and never persisted."
           ),
         limits: workflowLimitsInputSchema
+          .omit({ maxCheckpointBytes: true })
           .optional()
-          .describe("Optional run bounds; may tighten, never widen, the workflow's fixed limits."),
+          .describe(
+            "Optional run bounds; may tighten, never widen, the workflow's fixed limits. Checkpoint size is fixed when the workflow is created."
+          ),
       },
       annotations: {
         readOnlyHint: false,
@@ -3445,26 +3486,40 @@ export function createZenMcpServer(
             const requestedCitations =
               step.tool === "zen_show_evidence_batch" && Array.isArray(parsed.citations)
                 ? parsed.citations.length
-                : step.tool === "zen_research_save" &&
-                    parsed.project !== null &&
-                    typeof parsed.project === "object" &&
-                    Array.isArray((parsed.project as Record<string, unknown>).citations)
-                  ? ((parsed.project as Record<string, unknown>).citations as unknown[]).length
-                  : 0;
+                : 0;
             const requestedSources =
-              step.tool === "zen_tabs_open"
-                ? requestedUrls
-                : step.tool === "zen_research_save" &&
-                    parsed.project !== null &&
-                    typeof parsed.project === "object" &&
-                    Array.isArray((parsed.project as Record<string, unknown>).sources)
-                  ? ((parsed.project as Record<string, unknown>).sources as unknown[]).length
-                  : 0;
-            if (
-              requestedUrls > remaining.tabsCreated ||
-              requestedCitations > remaining.tabsCreated ||
-              requestedSources > remaining.sourcesCollected
-            ) {
+              step.tool === "zen_research_save" &&
+              parsed.project !== null &&
+              typeof parsed.project === "object" &&
+              Array.isArray((parsed.project as Record<string, unknown>).sources)
+                ? ((parsed.project as Record<string, unknown>).sources as unknown[]).length
+                : 0;
+            // Evidence Mode inside a research save can open source tabs too.
+            // The citation count is a proven upper bound (one tab per citation,
+            // reuse only lowers it); the observed `openedTabs` is what usage
+            // later records.
+            const requestedEvidence =
+              step.tool === "zen_research_save"
+                ? researchEvidenceCount(parsed.project)
+                : 0;
+            // Each tool spends only its own resources: opening tabs spends both
+            // tabs and their sources, an evidence batch spends tabs, and a
+            // research save spends sources plus any Evidence Mode tabs. Check
+            // exactly those, so an exhausted tab budget does not block a
+            // citation-free research save and vice versa.
+            let resourceExceeded = false;
+            if (step.tool === "zen_tabs_open") {
+              resourceExceeded =
+                requestedUrls > remaining.tabsCreated ||
+                requestedUrls > remaining.sourcesCollected;
+            } else if (step.tool === "zen_show_evidence_batch") {
+              resourceExceeded = requestedCitations > remaining.tabsCreated;
+            } else if (step.tool === "zen_research_save") {
+              resourceExceeded =
+                requestedSources > remaining.sourcesCollected ||
+                requestedEvidence > remaining.tabsCreated;
+            }
+            if (resourceExceeded) {
               return {
                 status: "not_applied",
                 failureCode: "workflow_resource_limit",
@@ -3494,14 +3549,17 @@ export function createZenMcpServer(
             }
             const failure = workflowToolError(result);
             if (failure) {
-              const notApplied = WORKFLOW_PRE_EXECUTION_CODES.has(failure.code);
+              const { notApplied, failureCode } = classifyWorkflowToolError(
+                toolErrorAttribution(result),
+                failure.code
+              );
               return notApplied
                 ? {
                     status: "not_applied",
-                    failureCode: failure.code,
+                    failureCode,
                     stop: true,
                   }
-                : { status: "unknown", failureCode: failure.code };
+                : { status: "unknown", failureCode };
             }
             try {
               const projection = projectWorkflowResult(
@@ -4346,13 +4404,17 @@ function auditRecord(
   };
 }
 
-function errorResult(error: unknown, structured = false): ToolResult {
+function errorResult(
+  error: unknown,
+  structured = false,
+  execution?: ToolErrorExecution
+): ToolResult {
   const code = errorCode(error);
   const details =
     error instanceof BridgeRequestError && error.details
       ? error.details
       : undefined;
-  return {
+  const result: ToolResult = {
     content: [{ type: "text", text: describeError(error) }],
     ...(structured
       ? {
@@ -4368,6 +4430,8 @@ function errorResult(error: unknown, structured = false): ToolResult {
       : {}),
     isError: true,
   };
+  if (execution) attributeToolError(result, code, execution);
+  return result;
 }
 
 function errorCode(error: unknown): string {

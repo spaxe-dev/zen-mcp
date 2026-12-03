@@ -273,9 +273,13 @@ export function prepareWorkflowSave(input: WorkflowSaveInput): PreparedWorkflowS
   for (const step of value.steps) {
     const maxRetries = step.maxRetries ?? 0;
     const attempts = step.attempts ?? 0;
-    if (attempts > maxRetries + 1) {
+    // One extra attempt beyond the retry budget is allowed when the step was
+    // proven `observed_not_applied`: that dispatch never reached its mutation,
+    // so a resumed run may spend it once without resetting the retry budget.
+    const maxAttempts = maxRetries + 2;
+    if (attempts > maxAttempts) {
       throw new Error(
-        `Step ${step.id} recorded ${attempts} attempts but allows ${maxRetries + 1}.`
+        `Step ${step.id} recorded ${attempts} attempts but allows ${maxAttempts}.`
       );
     }
     if (step.failureCode !== undefined && step.status !== "failed") {
@@ -509,7 +513,10 @@ export class WorkflowStore {
       updatedAt: now,
       steps,
     };
-    const serialized = JSON.stringify(workflow);
+    // Measured against the exact pretty-printed form written to disk (the same
+    // `null, 2` indentation `#write` uses), so a checkpoint that fits here also
+    // fits the persisted file instead of silently expanding past the limit.
+    const serialized = `${JSON.stringify({ version: 1, workflows: [workflow] }, null, 2)}\n`;
     if (Buffer.byteLength(serialized, "utf8") > workflow.limits.maxCheckpointBytes) {
       throw new Error(
         `This workflow checkpoint would exceed ${workflow.limits.maxCheckpointBytes} bytes.`

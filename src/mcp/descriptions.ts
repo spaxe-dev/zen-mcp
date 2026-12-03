@@ -100,9 +100,9 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
   zen_workflows:
     "List saved workflow checkpoints or read one by id. Step states are agent-reported; an in-flight step after interruption is recovery_required and is never replayed automatically. Run outcome and stop reason are reported separately.",
   zen_workflow_save:
-    "Create or checkpoint a bounded declarative workflow plan. It stores allowlisted MCP step names, dependencies, statuses, retry budgets and safe projected results, never step arguments, URLs or page data. Updating requires the current revision.",
+    "Create or checkpoint a bounded declarative workflow plan. It stores allowlisted MCP step names, dependencies, statuses, retry budgets and safe projected results, never step arguments, URLs or page data. Updating requires the current revision and is rejected while a local run of that workflow is active.",
   zen_workflow_run:
-    "Run or cancel a saved workflow over the guarded tool path. Steps execute in dependency order and each one re-checks policy, read-only mode, consent, Pause and audit. Arguments are supplied per run and never stored. A step is completed only when verified; interruption or cancellation marks uncertain steps unknown for explicit recovery.",
+    "Run or cancel a saved workflow over the guarded tool path. Steps run in dependency order and each dispatches through policy, read-only mode, consent, Pause and audit. Arguments are supplied per run and never stored. A step is completed only when verified.\n\nRun bounds may tighten maxSteps, concurrency, duration, retries, tabs, sources and intermediate result size; checkpoint size is fixed at creation. A proven pre-dispatch denial stays pending, and each retry or resume spends the per-step and workflow-wide retry budget. A dispatched uncertain or cancelled step stays unknown for explicit recovery. A run with no pending steps is refused, and each result step carries agent-reported provenance plus whether this run executed it.",
   zen_session_save:
     "Snapshot the window's spaces, tabs, folders, pins and essentials as a named session. Use it before a cleanup or risky restore.",
   zen_session_list:
@@ -114,7 +114,7 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
   zen_research_projects:
     "List saved research projects or retrieve one by id. Current website policy filters sources, evidence and claims before returning them; quote verification confirms text presence, not factual truth.",
   zen_research_save:
-    "Save or revise one bounded research snapshot. Zen MCP checks each supplied quotation against its source and derives quote status; source-quality and relationship judgments remain agent-assessed. Updating requires the current project id and revision.",
+    "Save or revise one bounded research snapshot. Each supplied quotation is checked against its source and gets a quote status; quality and relationship judgments stay agent-assessed. Updating requires the current project id and revision.",
   zen_research_delete:
     "Delete a saved research project by id and current revision. This removes only the local research record; it does not change its Zen Space, tabs, or saved session.",
   zen_space_templates:

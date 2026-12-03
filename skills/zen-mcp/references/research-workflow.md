@@ -232,6 +232,10 @@ Completed steps are skipped, so `space` and `open` are not duplicated. Inputs
 must be supplied again; they were never persisted. `observed_completed` keeps
 a step `completed`; `operator_reviewed` settles it as `completed`, `failed` or
 `skipped`. Never mark `unknown` as `not_applied` without inspecting the browser.
+An `observed_not_applied` resume is one extra attempt charged against the
+workflow retry budget (`maxTotalRetries`, including earlier runs); it is
+refused once that budget is spent. Only a proven pre-dispatch non-application
+can resume — an aborted or uncertain dispatch stays `unknown`.
 
 ### Checkpoints and recovery
 
@@ -255,14 +259,28 @@ Checkpoint state is `active` or `cancelled`. Step status is `pending`,
 ### Limits and cancel
 
 `zen_workflow_run` accepts optional `limits` that may tighten, never widen, the
-workflow's fixed limits: `maxConcurrency`, `maxDurationMs`,
+workflow's fixed limits: `maxSteps`, `maxConcurrency`, `maxDurationMs`,
 `maxRetriesPerStep`, `maxTotalRetries`, `maxTabsCreated`,
-`maxSourcesCollected`, `maxIntermediateResultBytes`, `maxCheckpointBytes`.
+`maxSourcesCollected`, `maxIntermediateResultBytes`.
 
-`zen_workflow_run({ action: "cancel", workflowId })` stops scheduling and
-aborts in-flight work. It returns `cancelled` and `running`. The checkpoint
-becomes `cancelled`; uncertain steps become `unknown`. Cancellation is not
-rollback.
+Checkpoint size is fixed when the workflow is created (`maxCheckpointBytes`)
+and cannot be set per run. A workflow's `limits` are immutable after creation.
+Tab and source budgets are independent: a step only spends the resources its
+tool uses, and an exhausted budget only blocks steps that need it. A research
+save spends sources and also the tabs its Evidence Mode opens (at most one per
+citation, minus reused tabs); usage records the observed `openedTabs`.
+
+While a run is active, `zen_workflow_save` rejects edits to that workflow;
+cancel or wait for it to finish first.
+
+`zen_workflow_run({ action: "cancel", workflowId })` wakes the scheduler at
+once, stops scheduling and aborts in-flight work; it does not wait for
+`maxDurationMs`. It returns `cancelled` and `running`. In-flight steps that do
+not settle within a short grace become `unknown`, and their pre-dispatch
+resource bound is reserved in the persisted usage so a resume cannot
+under-count late work. The run records `cancelRequestedAt` when you asked and
+`finishedAt` when it stopped; a duration stop is `timed_out` with a null
+`cancelRequestedAt`. Cancellation is not rollback.
 
 ## Monitoring a page
 

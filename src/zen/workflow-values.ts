@@ -57,6 +57,8 @@ export const WORKFLOW_OUTPUT_KEYS: Record<string, readonly string[]> = {
     "claimCount",
     "verifiedQuotes",
     "unverifiedQuotes",
+    "openedTabs",
+    "reusedTabs",
   ],
   zen_session_save: ["sessionName", "spaces", "tabs", "essentials"],
 };
@@ -337,70 +339,6 @@ function readPath(value: unknown, path: string, ref: string): unknown {
     current = record[segment];
   }
   return current;
-}
-
-/**
- * Validates every `$ref` token in a step's inputs without resolving it.
- *
- * This is the pre-execution check: a reference must name a transitive
- * dependency, use a bounded path, and stay within the per-step reference
- * budget. Values are resolved later, once the dependency has completed.
- */
-export function assertWorkflowInputRefs(
-  input: Record<string, unknown>,
-  stepId: string,
-  record: WorkflowValueRecord
-): void {
-  assertBoundedWorkflowInput(input, `inputs.${stepId}`);
-  const dependencies = dependencyIds(stepId, record);
-  let refs = 0;
-  const walk = (value: unknown): void => {
-    if (isRef(value)) {
-      refs += 1;
-      if (refs > WORKFLOW_MAX_REFS) {
-        throw new WorkflowInputResolutionError(
-          "reference_invalid",
-          `A workflow step may use at most ${WORKFLOW_MAX_REFS} references.`
-        );
-      }
-      const separator = value.$ref.indexOf(":");
-      if (separator <= 0) {
-        throw new WorkflowInputResolutionError(
-          "reference_invalid",
-          `Workflow reference "${value.$ref}" must name a step and an optional path.`
-        );
-      }
-      const targetId = value.$ref.slice(0, separator);
-      const path = value.$ref.slice(separator + 1);
-      if (!dependencies.has(targetId)) {
-        throw new WorkflowInputResolutionError(
-          "reference_not_dependency",
-          `Workflow step ${stepId} may only reference its own dependencies; "${targetId}" is not one.`
-        );
-      }
-      if (path) {
-        const segments = path.split(".");
-        if (
-          segments.length > WORKFLOW_MAX_REF_SEGMENTS ||
-          segments.some((segment) => segment.length === 0)
-        ) {
-          throw new WorkflowInputResolutionError(
-            "reference_invalid",
-            `Workflow reference "${value.$ref}" has an invalid path.`
-          );
-        }
-      }
-      return;
-    }
-    if (Array.isArray(value)) {
-      for (const entry of value) walk(entry);
-      return;
-    }
-    if (value && typeof value === "object") {
-      for (const entry of Object.values(value as Record<string, unknown>)) walk(entry);
-    }
-  };
-  walk(input);
 }
 
 function cloneJson(value: unknown): unknown {

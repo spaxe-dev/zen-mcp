@@ -18,7 +18,6 @@ import {
   type WorkflowLimits,
 } from "./workflow-limits.js";
 import {
-  assertWorkflowInputRefs,
   resolveWorkflowInput,
   type WorkflowOutput,
 } from "./workflow-values.js";
@@ -72,11 +71,76 @@ export type WorkflowStepInvocation = {
   remaining: { tabsCreated: number; sourcesCollected: number };
 };
 
-const RESOURCE_PRODUCING_TOOLS = new Set<WorkflowStep["tool"]>([
-  "zen_tabs_open",
-  "zen_show_evidence_batch",
-  "zen_research_save",
-]);
+type WorkflowResource = "tabs" | "sources";
+
+/**
+ * What each resource-producing tool always spends. `zen_tabs_open` consumes
+ * both tab and source budget because the opened tabs' URLs also count as
+ * collected sources; an evidence batch consumes tabs only; a research save
+ * always consumes sources. A research save's Evidence Mode may also open tabs;
+ * that part depends on its citations, so the tool path checks it per dispatch,
+ * and the observed `openedTabs` is recorded as tab usage. The scheduler gates
+ * each step on exactly these resources, so an exhausted budget for one kind
+ * never blocks a step that does not use it.
+ */
+const RESOURCE_REQUIREMENTS: Partial<
+  Record<WorkflowStep["tool"], readonly WorkflowResource[]>
+> = {
+  zen_tabs_open: ["tabs", "sources"],
+  zen_show_evidence_batch: ["tabs"],
+  zen_research_save: ["sources"],
+};
+
+const resourceRequirements = (
+  tool: WorkflowStep["tool"]
+): readonly WorkflowResource[] => RESOURCE_REQUIREMENTS[tool] ?? [];
+
+function arrayLengthAt(inputs: Record<string, unknown>, key: string): number {
+  const value = inputs[key];
+  return Array.isArray(value) ? value.length : 0;
+}
+
+/**
+ * The most a dispatched step can spend, derived from its resolved inputs.
+ *
+ * Used only when a step's settlement is never observed (cancellation, timeout
+ * or a bounded abort grace): an unobserved mutation must not be under-counted
+ * across resumes. It is always an upper bound, never a guess at the exact
+ * result, and an observed outcome replaces it. Evidence Mode opens at most one
+ * tab per citation and reuses existing tabs, so citation counts bound tabs but
+ * do not equal them.
+ */
+function reservedUsage(
+  step: WorkflowStep,
+  inputs: Record<string, unknown>
+): WorkflowStepUsage {
+  switch (step.tool) {
+    case "zen_tabs_open": {
+      const urls = arrayLengthAt(inputs, "urls");
+      return { tabsCreated: urls, sourcesCollected: urls };
+    }
+    case "zen_show_evidence_batch":
+      return { tabsCreated: arrayLengthAt(inputs, "citations") };
+    case "zen_research_save": {
+      const project =
+        inputs.project !== null &&
+        typeof inputs.project === "object" &&
+        !Array.isArray(inputs.project)
+          ? (inputs.project as Record<string, unknown>)
+          : {};
+      const sources = Array.isArray(project.sources) ? project.sources.length : 0;
+      let evidence = 0;
+      for (const claim of Array.isArray(project.claims) ? project.claims : []) {
+        if (!claim || typeof claim !== "object" || Array.isArray(claim)) continue;
+        const items = (claim as Record<string, unknown>).evidence;
+        if (Array.isArray(items)) evidence += items.length;
+      }
+      return { tabsCreated: evidence, sourcesCollected: sources };
+    }
+    default:
+      return {};
+  }
+}
 
 /** Executes exactly one allowlisted step. Supplied by the host (MCP server). */
 export type WorkflowStepInvoker = (
@@ -101,6 +165,10 @@ export type WorkflowRunResult = {
     id: string;
     tool: WorkflowStep["tool"];
     status: WorkflowStepStatus;
+    /** Always agent-reported; a run never upgrades a checkpoint's provenance. */
+    statusProvenance: WorkflowStep["statusProvenance"];
+    /** True only when this run dispatched the step; false for pre-existing state. */
+    executed: boolean;
     attempts: number;
     failureCode: string | null;
   }>;
@@ -197,9 +265,11 @@ function defaultSetDeadline(fire: () => void, ms: number): () => void {
 }
 
 function delay(ms: number): Promise<void> {
+  // Referenced on purpose: the bounded abort grace must be allowed to finish
+  // (and finalize the run) even when an invoker never settles and nothing else
+  // keeps the event loop alive.
   return new Promise((resolve) => {
-    const timer = setTimeout(resolve, ms);
-    if (typeof timer.unref === "function") timer.unref();
+    setTimeout(resolve, ms);
   });
 }
 
@@ -219,9 +289,12 @@ function delay(ms: number): Promise<void> {
  *   outcome. Every other outcome is recorded `unknown` and requires explicit
  *   recovery. The executor never writes `failed` or `skipped`, because the
  *   ledger reserves those for an operator's observed resolution.
- * - Cancellation and timeouts stop scheduling immediately. In-flight steps are
- *   aborted where supported; any whose settlement is not observed are recorded
- *   `unknown`, never silently retried or described as rolled back.
+ * - Cancellation and timeouts wake the scheduler directly, stop scheduling
+ *   immediately and abort in-flight steps. An invoker that ignores the signal
+ *   cannot delay the run: only a bounded grace is awaited, after which the
+ *   unsettled steps are recorded `unknown` (never silently retried, never
+ *   described as rolled back) and their pre-dispatch resource bounds are
+ *   reserved so a resume cannot under-count late work.
  */
 export class WorkflowExecutor {
   readonly #store: WorkflowStore;
@@ -260,6 +333,22 @@ export class WorkflowExecutor {
     if (initial.steps.length === 0) {
       throw new Error("This workflow has no steps to execute.");
     }
+    // A checkpoint can arrive with steps already marked completed by an agent or
+    // a prior run. Running it would execute nothing yet report "completed", so
+    // refuse a run with no pending work instead of claiming a zero-step success.
+    if (!initial.steps.some((step) => step.status === "pending")) {
+      throw new Error(
+        "This workflow has no pending steps to execute. A fully completed or " +
+          "resolved workflow cannot be re-run."
+      );
+    }
+    // Checkpoint size is measured against the workflow's fixed creation limit;
+    // there is no per-run override, so refuse one rather than silently ignore it.
+    if (options.limits?.maxCheckpointBytes !== undefined) {
+      throw new Error(
+        "maxCheckpointBytes is fixed when the workflow is created and cannot be set per run."
+      );
+    }
     const limits = clampWorkflowLimits(
       { ...initial.limits, ...options.limits },
       initial.limits
@@ -273,7 +362,8 @@ export class WorkflowExecutor {
       if (value === null || typeof value !== "object" || Array.isArray(value)) {
         throw new Error(`Run inputs for step ${stepId} must be an object.`);
       }
-      assertWorkflowInputRefs(value, stepId, initial);
+      // References are validated and resolved per step, just before dispatch, so
+      // a bad `$ref` blocks that step instead of aborting the whole call.
     }
 
     let record: WorkflowRecord = initial;
@@ -288,8 +378,11 @@ export class WorkflowExecutor {
     );
     const running = new Map<string, Promise<void>>();
     const resourceProducingRunning = new Set<string>();
+    const dispatchedSteps = new Set<string>();
     const settled = new Set<string>();
+    const usageReservations = new Map<string, WorkflowStepUsage>();
     let cancelRequested = false;
+    let cancelRequestedAt: string | null = null;
     let timedOut = false;
     let finished = false;
     let accepting = true;
@@ -316,30 +409,47 @@ export class WorkflowExecutor {
     };
     record = { ...record, run: { ...runState } };
 
-    const onExternalAbort = (): void => {
+    // Wakes the scheduler the moment the run is aborted. Without it a
+    // cancellation is invisible until the deadline when an invoker ignores the
+    // signal, which would keep the run registered and unsettled for the whole
+    // duration budget.
+    let fireAbort: () => void = () => {};
+    const abortPromise = new Promise<void>((resolve) => {
+      fireAbort = resolve;
+    });
+    const markCancelRequested = (): void => {
+      // The first observable event wins the cancellation/deadline ordering.
+      // Once the deadline has fired the run is finalizing as timed_out, so a
+      // later cancellation request must not fabricate a request time for it
+      // (`cancelRequestedAt` stays null for a duration stop).
       if (timedOut) return;
       cancelRequested = true;
+      cancelRequestedAt ??= new Date(this.#now()).toISOString();
+    };
+    const onControllerAbort = (): void => {
+      fireAbort();
+      if (timedOut) return;
+      markCancelRequested();
+    };
+    controller.signal.addEventListener("abort", onControllerAbort, { once: true });
+    const onExternalAbort = (): void => {
+      if (timedOut) return;
+      markCancelRequested();
       controller.abort();
     };
     if (options.signal) {
       if (options.signal.aborted) onExternalAbort();
       else options.signal.addEventListener("abort", onExternalAbort, { once: true });
     }
-    const onControllerAbort = (): void => {
-      if (timedOut) return;
-      cancelRequested = true;
-    };
-    controller.signal.addEventListener("abort", onControllerAbort, { once: true });
 
-    let fireDeadline: () => void = () => {};
-    const deadlinePromise = new Promise<void>((resolve) => {
-      fireDeadline = resolve;
-    });
     const clearDeadline = this.#setDeadline(() => {
-      if (finished) return;
+      // Cancellation observed first wins: the deadline timer may still fire
+      // after the request (for example during the bounded abort grace while an
+      // uncooperative invoker is pending) and must not relabel the run as
+      // timed_out. A deadline that fires first still ends the run as timed_out.
+      if (finished || cancelRequested) return;
       timedOut = true;
       controller.abort();
-      fireDeadline();
     }, limits.maxDurationMs);
 
     const patch = (
@@ -410,7 +520,14 @@ export class WorkflowExecutor {
 
     const invokeStep = async (step: WorkflowStep): Promise<void> => {
       const runtime = info.get(step.id)!;
-      const maxAttempts = Math.min(step.maxRetries, limits.maxRetriesPerStep) + 1;
+      // A step proven `observed_not_applied` may be dispatched once beyond its
+      // per-step retry budget: that prior attempt never reached its mutation.
+      // The credit comes from the stored resolution, never a caller counter, so
+      // it grants at most one extra dispatch; the dispatch is still charged
+      // against (and capped by) the workflow-wide retry budget below.
+      const notAppliedCredit = step.resolution === "observed_not_applied" ? 1 : 0;
+      const maxAttempts =
+        Math.min(step.maxRetries, limits.maxRetriesPerStep) + 1 + notAppliedCredit;
       let attempt = Math.max(1, step.attempts + 1);
       for (;;) {
         if (finished) return;
@@ -428,10 +545,13 @@ export class WorkflowExecutor {
         try {
           resolved = resolveInputs(step);
         } catch (error) {
+          // Resolution runs before dispatch, so a bad `$ref` leaves the step
+          // pending: the run is blocked truthfully and no recovery is needed.
           runtime.failureCode =
             (error as { code?: string }).code ?? "input_resolution_failed";
           patch(step.id, {
-            status: "unknown",
+            status: "pending",
+            resultReference: null,
             failureCode: null,
             resolution: null,
             outputs: null,
@@ -440,6 +560,40 @@ export class WorkflowExecutor {
           await persist();
           report(step, "blocked", `blocked: ${runtime.failureCode}`);
           return;
+        }
+
+        // Count and cap each step once, right before its first dispatch, so a
+        // pre-dispatch failure never counts as executed and a tightened
+        // run-level maxSteps cannot be exceeded.
+        const firstDispatch = !dispatchedSteps.has(step.id);
+        if (firstDispatch) {
+          if (stepsExecuted >= limits.maxSteps) {
+            runtime.failureCode = "step_limit";
+            stopCode = "step_limit";
+            report(step, "blocked", "blocked: step_limit");
+            return;
+          }
+          dispatchedSteps.add(step.id);
+          stepsExecuted += 1;
+        }
+
+        // Every dispatch after a step's first is a retry. Charge it against the
+        // workflow-wide budget (which includes earlier runs) before dispatch, so
+        // an explicit observed_not_applied resume cannot bypass the cap.
+        let chargedRetry = false;
+        if (attempt > 1) {
+          if (retriesUsed >= limits.maxTotalRetries) {
+            if (firstDispatch) {
+              dispatchedSteps.delete(step.id);
+              stepsExecuted = Math.max(0, stepsExecuted - 1);
+            }
+            runtime.failureCode = "retry_budget_exhausted";
+            stopCode = "retry_budget_exhausted";
+            report(step, "blocked", "blocked: retry_budget_exhausted");
+            return;
+          }
+          retriesUsed += 1;
+          chargedRetry = true;
         }
 
         runtime.attempts = attempt;
@@ -452,7 +606,32 @@ export class WorkflowExecutor {
           attempts: attempt,
         });
         await persist();
+        // A cancel or deadline that lands during the checkpoint write must not
+        // dispatch. Nothing reached the tool, so undo the pre-dispatch counting
+        // and leave the step pending rather than pretending it is uncertain.
+        if (controller.signal.aborted) {
+          if (firstDispatch) {
+            dispatchedSteps.delete(step.id);
+            stepsExecuted = Math.max(0, stepsExecuted - 1);
+          }
+          if (chargedRetry) retriesUsed = Math.max(0, retriesUsed - 1);
+          runtime.attempts = Math.max(0, attempt - 1);
+          runtime.failureCode = cancelRequested ? "cancel_requested" : "duration_limit";
+          if (!finished && accepting) {
+            patch(step.id, {
+              status: "pending",
+              resultReference: null,
+              failureCode: null,
+              resolution: null,
+              outputs: null,
+              attempts: Math.max(0, attempt - 1),
+            });
+            await persist();
+          }
+          return;
+        }
         report(step, attempt > 1 ? "retrying" : "running", `running ${step.tool}`);
+        usageReservations.set(step.id, reservedUsage(step, resolved));
 
         let outcome: WorkflowStepOutcome;
         try {
@@ -476,9 +655,13 @@ export class WorkflowExecutor {
         }
         if (finished) return;
         if (!accepting) return;
+        // An observed outcome supersedes the conservative reservation.
+        usageReservations.delete(step.id);
         applyUsage(outcome.usage);
 
         if (outcome.status === "completed") {
+          // A successful retry clears the failure code of the earlier attempt.
+          runtime.failureCode = null;
           const bytes = Buffer.byteLength(
             JSON.stringify(outcome.outputs),
             "utf8"
@@ -517,7 +700,6 @@ export class WorkflowExecutor {
           attempt < maxAttempts &&
           retriesUsed < limits.maxTotalRetries;
         if (canRetry) {
-          retriesUsed += 1;
           attempt += 1;
           continue;
         }
@@ -550,9 +732,9 @@ export class WorkflowExecutor {
     };
 
     const startStep = (step: WorkflowStep): void => {
-      const resourceProducing = RESOURCE_PRODUCING_TOOLS.has(step.tool);
-      if (resourceProducing) resourceProducingRunning.add(step.id);
-      stepsExecuted += 1;
+      if (resourceRequirements(step.tool).length > 0) {
+        resourceProducingRunning.add(step.id);
+      }
       const promise = (async () => {
         try {
           await invokeStep(step);
@@ -587,15 +769,19 @@ export class WorkflowExecutor {
         });
       });
 
-    const resourceExhausted = (): boolean =>
-      tabsCreated >= limits.maxTabsCreated ||
-      sourcesCollected >= limits.maxSourcesCollected;
+    /** True when this step's own resources are exhausted (nothing else). */
+    const resourceExhausted = (step: WorkflowStep): boolean =>
+      resourceRequirements(step.tool).some((resource) =>
+        resource === "tabs"
+          ? tabsCreated >= limits.maxTabsCreated
+          : sourcesCollected >= limits.maxSourcesCollected
+      );
 
     try {
       for (;;) {
         if (finished) break;
         if (workflowExecutionRegistry.cancelRequested(workflowId)) {
-          cancelRequested = true;
+          markCancelRequested();
           controller.abort();
         }
         if (cancelRequested || timedOut) break;
@@ -608,13 +794,13 @@ export class WorkflowExecutor {
         const queue = eligible();
         while (queue.length > 0 && running.size < limits.maxConcurrency) {
           const nextIndex = queue.findIndex((step) => {
-            if (!RESOURCE_PRODUCING_TOOLS.has(step.tool)) return true;
-            return !resourceExhausted() && resourceProducingRunning.size === 0;
+            if (resourceRequirements(step.tool).length === 0) return true;
+            return !resourceExhausted(step) && resourceProducingRunning.size === 0;
           });
           if (nextIndex < 0) {
             if (
               resourceProducingRunning.size === 0 &&
-              queue.some((step) => RESOURCE_PRODUCING_TOOLS.has(step.tool))
+              queue.some((step) => resourceExhausted(step))
             ) {
               stopCode = "resource_limit";
             }
@@ -623,18 +809,32 @@ export class WorkflowExecutor {
           startStep(queue.splice(nextIndex, 1)[0]);
         }
         if (running.size === 0) break;
-        await Promise.race([...running.values(), deadlinePromise]);
+        await Promise.race([...running.values(), abortPromise]);
       }
 
       if (cancelRequested || timedOut) {
         controller.abort();
         // Give aborted steps a bounded chance to report their true outcome.
+        // A step that ignores the signal must not hold the run (or its
+        // registry entry) open until the duration deadline.
         await Promise.race([
           Promise.allSettled([...running.values()]),
           delay(this.#graceMs),
         ]);
       } else if (running.size > 0) {
-        await Promise.allSettled([...running.values()]);
+        // Let in-flight work settle, but wake on a deadline or a cancellation
+        // that arrives after scheduling stopped.
+        await Promise.race([
+          Promise.allSettled([...running.values()]),
+          abortPromise,
+        ]);
+        if (cancelRequested || timedOut) {
+          controller.abort();
+          await Promise.race([
+            Promise.allSettled([...running.values()]),
+            delay(this.#graceMs),
+          ]);
+        }
       }
       accepting = false;
 
@@ -657,6 +857,18 @@ export class WorkflowExecutor {
         }
       }
 
+      // A dispatched step whose settlement was never observed may still have
+      // mutated the browser. Reserve its pre-dispatch upper bound so the
+      // persisted usage cannot under-count late work on a resume. Observed
+      // outcomes already deleted their reservation and reported exact usage.
+      for (const [stepId, reservation] of usageReservations) {
+        const step = record.steps.find((candidate) => candidate.id === stepId);
+        if (!step || (step.status !== "unknown" && step.status !== "running")) continue;
+        tabsCreated += Math.max(0, reservation.tabsCreated ?? 0);
+        sourcesCollected += Math.max(0, reservation.sourcesCollected ?? 0);
+      }
+      usageReservations.clear();
+
       if (cancelRequested && !timedOut) {
         record = { ...record, checkpointState: "cancelled" };
         stopCode ??= "cancel_requested";
@@ -667,8 +879,10 @@ export class WorkflowExecutor {
       runState.retriesUsed = retriesUsed;
       runState.tabsCreated = tabsCreated;
       runState.sourcesCollected = sourcesCollected;
+      // The request time, not the time the run finished unwinding: a bounded
+      // abort grace can separate them, and callers need both.
+      runState.cancelRequestedAt = cancelRequestedAt;
       if (cancelRequested && !timedOut) {
-        runState.cancelRequestedAt = runState.finishedAt;
         runState.outcome = "cancelled";
         runState.stopReason = stopCode ?? "cancel_requested";
       } else if (timedOut) {
@@ -697,13 +911,18 @@ export class WorkflowExecutor {
     }
 
     const finalRecord = this.#store.get(workflowId) ?? record;
-    const steps = finalRecord.steps.map((step) => ({
-      id: step.id,
-      tool: step.tool,
-      status: step.status,
-      attempts: info.get(step.id)?.attempts ?? step.attempts,
-      failureCode: info.get(step.id)?.failureCode ?? null,
-    }));
+    const steps = finalRecord.steps.map((step) => {
+      const attempts = info.get(step.id)?.attempts ?? step.attempts;
+      return {
+        id: step.id,
+        tool: step.tool,
+        status: step.status,
+        statusProvenance: step.statusProvenance,
+        executed: attempts > 0,
+        attempts,
+        failureCode: info.get(step.id)?.failureCode ?? null,
+      };
+    });
     return {
       workflowId,
       revision: finalRecord.revision,
