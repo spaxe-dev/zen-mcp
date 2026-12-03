@@ -102,17 +102,32 @@ has a property test", not "every fix is property-tested".
 
 ## Performance result
 
-Measured on Windows with Node 22 and `tsx`, on a synthetic 1 MB page made of a
-repeated ASCII sentence. Times are the best of three runs.
+Measured on Windows 11 with Node v22.15.1 (win32/x64), an AMD Ryzen 7 4800H
+(16 logical CPUs) and 23.4 GiB RAM. The harness is
+`npm run bench:evidence`: 3 warmup runs, 15 measured iterations (5 MB uses 5),
+median and p95 reported. The same harness was run in a detached `origin/main`
+worktree for the baseline.
+
+Inputs: a repeated 70-character ASCII sentence, and a mixed sentence with
+accented Latin, curly quotes, an em dash and an apostrophe. Times are medians;
+p95 is in the text below.
 
 | Operation | Before | After | Speedup |
 | --- | ---: | ---: | ---: |
-| Canonicalize 1 MB | 523 ms | 2.2 ms | ~238x |
-| Canonicalize 5 MB | 2,632 ms | 11.0 ms | ~239x |
-| Case-insensitive literal search, 1 MB | 525 ms | 5.1 ms | ~102x |
-| Normalized evidence match, 1 MB | 506 ms | 2.8 ms | ~179x |
-| Exact evidence match, 1 MB | 0.16 ms | 0.11 ms | unchanged |
-| Fuzzy evidence match, 1 MB | 567 ms | 67 ms | ~8.4x |
+| Canonicalize 1 MB | 575 ms | 2.4 ms | ~245x |
+| Canonicalize 5 MB | 2,932 ms | 11.6 ms | ~253x |
+| Case-insensitive literal search, 1 MB | 594 ms | 4.6 ms | ~129x |
+| Case-insensitive literal search, 5 MB | 2,662 ms | 14.8 ms | ~180x |
+| Normalized evidence match, 1 MB | 555 ms | 2.7 ms | ~209x |
+| Normalized evidence match, 5 MB | 2,587 ms | 13.6 ms | ~190x |
+| Exact evidence match, 1 MB | 0.10 ms | 0.08 ms | unchanged |
+| Fuzzy evidence match, 1 MB | 612 ms | 70.6 ms | ~8.7x |
+
+The 1 MB p95 values were 688 ms to 6.0 ms for canonicalization, 669 ms to
+6.6 ms for literal search, 594 ms to 4.8 ms for normalized evidence, and
+622 ms to 94 ms for fuzzy evidence. The 5 MB p95 values were 3,513 ms to
+13.2 ms, 3,046 ms to 16.7 ms, 2,791 ms to 14.8 ms, and 2,721 ms to 107 ms in
+the same order.
 
 The optimized path uses native scanning for printable ASCII runs and a compact
 segment map, so it does not build three arrays or a one-million-element string
@@ -120,9 +135,11 @@ per call. The old per-character mapping arrays are still available as lazy
 getters, which keeps the existing test contract.
 
 A synthetic page with an accented character in almost every word measures
-about 139 ms for 1 MB after the work, versus 184 ms before the non-ASCII cache.
-That is a ~3.8x improvement, not 100x; per-character segments dominate there.
-Real pages are usually mostly ASCII, but this limit should be stated plainly.
+about 162 ms for 1 MB after the work, versus 529 ms before. Literal and
+normalized evidence operations are about 3.4x faster there, and fuzzy evidence
+about 2.7x. That is not 100x; per-character segments dominate mixed-script
+pages. Real pages are usually mostly ASCII, but this limit should be stated
+plainly.
 
 Fuzzy matching is now dominated by bounded Levenshtein distance over the
 candidate windows, not by canonicalization. It was not forced to 100x because

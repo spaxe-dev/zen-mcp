@@ -51,9 +51,9 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Evidence and literal-search canonicalization now scans printable ASCII runs
   natively and keeps a compact offset map instead of three per-character
-  arrays. On a 1 MB ASCII page, canonicalization dropped from about 523 ms to
-  2.2 ms, case-insensitive literal search from about 525 ms to 5.1 ms, and
-  normalized evidence matching from about 506 ms to 2.8 ms. Exact matching is
+  arrays. On a 1 MB ASCII page, canonicalization dropped from about 575 ms to
+  2.4 ms, case-insensitive literal search from about 594 ms to 4.6 ms, and
+  normalized evidence matching from about 555 ms to 2.7 ms. Exact matching is
   unchanged, and fuzzy matching is now bounded by edit distance rather than
   canonicalization.
 
