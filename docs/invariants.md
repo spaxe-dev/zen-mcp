@@ -155,7 +155,7 @@ The compiler and an import-graph scan found:
 - 2 files with no relative importer: `src/bridge/entry.ts` and
   `src/onboard/skill-offer-cli.ts`. Both are build entry points in
   `scripts/build.mjs`, so neither is dead.
-- 10 exported symbols referenced only at their declaration site, and 9 unused
+- 9 exported symbols referenced only at their declaration site, and 10 unused
   locals, parameters or imports.
 
 Removing them deleted 98 lines. The performance work adds the compact
