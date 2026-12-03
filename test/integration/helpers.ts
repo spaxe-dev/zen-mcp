@@ -71,11 +71,16 @@ export interface PageServer {
 }
 
 export async function startPageServer(
-  html: string | (() => string)
+  html: string | (() => string),
+  delayMs = 0
 ): Promise<PageServer> {
   const server = createServer((req, res) => {
-    res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    res.end(typeof html === "function" ? html() : html);
+    const send = (): void => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(typeof html === "function" ? html() : html);
+    };
+    if (delayMs > 0) setTimeout(send, delayMs);
+    else send();
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();

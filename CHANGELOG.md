@@ -10,6 +10,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - Persistent research projects store bounded sources, claims, quotations and relationships. Saving rechecks quotations through Evidence Mode, records quote-match provenance and uses optimistic revisions; reads reapply website policy and deletion requires the current revision.
 - Revisioned workflow checkpoints validate bounded allowlisted dependency graphs and safe project, session and Space references. Interrupted in-flight steps require explicit recovery; checkpoints store no step arguments or page data and never execute or replay steps.
+- Bounded workflow execution runs a saved checkpoint over the same guarded tool path as direct calls. Steps run in dependency order, references resolve only from completed transitive dependencies, each step is re-checked against policy, read-only mode, consent, Pause and audit, and a step is completed only when its result is verified. Cancellation stops scheduling, aborts in-flight work where supported and records uncertain outcomes as `unknown`; resume requires explicit recovery and never replays a completed step. Run inputs are supplied per run and are never persisted. A run refuses a checkpoint with no pending steps, so it can never report `completed` without executing anything, and every step in a run result exposes agent-reported provenance plus whether this run executed it.
 - The research brief prompt now guides source collection, quotation verification, synthesis and resumable project storage. `zen_workspace_handoff` guides collection in a named Space and Folder with a cited handoff.
 - Updater recovery verifies the loaded server and installed package against the requested version, persists interrupted-install state, and prevents automatic retry after interruption.
 
@@ -47,6 +48,44 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   redirects, and hides or skips metadata and stored session and template URLs
   that the policy would not open.
 
+### Changed
+
+- Workflow runs reject `zen_workflow_save` edits while a local run of that
+  workflow is active, charge every retry and `observed_not_applied` resume
+  against both the per-step and workflow-wide retry budgets, and refuse a
+  per-run `maxCheckpointBytes` override because checkpoint size is fixed when
+  the workflow is created.
+
+### Fixed
+
+- Workflow execution keeps a proven pre-dispatch denial (policy, Pause,
+  consent, capability, invalid arguments) `pending` with a truthful `blocked`
+  run instead of `unknown`; treats tab and source budgets independently;
+  enforces a run-level `maxSteps` and the exact persisted checkpoint size;
+  blocks an unresolvable `$ref` without dispatching or crashing and without
+  counting it as executed; and clears a stale failure code after a successful
+  retry.
+- Workflow cancellation wakes the scheduler immediately and bounds the abort
+  grace, so an invoker that ignores the abort signal cannot keep a run
+  registered until `maxDurationMs`. Unsettled steps stay `unknown`, and their
+  pre-dispatch resource bound is reserved in persisted usage so a resume
+  cannot under-count late work; cancellation is never reported as rollback.
+- Workflow runs record `cancelRequestedAt` when cancellation was requested,
+  separately from `finishedAt`; a duration stop remains `timed_out` with a
+  null `cancelRequestedAt`. Whichever is observed first wins: a deadline that
+  fires after a cancellation request cannot relabel the run as `timed_out`.
+- Tabs opened by a research save's Evidence Mode are recorded as observed
+  `openedTabs` tab usage and count against `maxTabsCreated`; a save whose
+  citation upper bound exceeds the remaining tab budget is blocked before
+  dispatch.
+- Updated the transitive `cross-spawn` dependency to 7.1.2 to address a
+  Windows command-injection vulnerability in batch-file spawning.
+- Windows config lookup now falls back to the standard roaming AppData
+  directory when `APPDATA` is unset, matching the documented config location.
+- Corrected the documented version drift in `docs/handoff/surface.md` and
+  `AGENTS.md`, which still described 0.6.0 while the package and registry are
+  at 0.6.3.
+
 ### Security
 
 - Bridge operations fail closed when the policy file disappears, cannot be
@@ -70,16 +109,6 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `<data>/audit.jsonl` placeholders instead of absolute profile, data directory
   and audit log paths. `zen-mcp status` and `zen-mcp doctor` still show the real
   paths to the operator.
-
-### Fixed
-
-- Updated the transitive `cross-spawn` dependency to 7.1.2 to address a
-  Windows command-injection vulnerability in batch-file spawning.
-- Windows config lookup now falls back to the standard roaming AppData
-  directory when `APPDATA` is unset, matching the documented config location.
-- Corrected the documented version drift in `docs/handoff/surface.md` and
-  `AGENTS.md`, which still described 0.6.0 while the package and registry are
-  at 0.6.3.
 
 ## [0.6.3] - 2026-11-22
 

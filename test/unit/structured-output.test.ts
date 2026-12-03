@@ -14,7 +14,7 @@ import {
   legacyPolicySnapshot,
 } from "./policy-fixtures.js";
 
-const TOOL_COUNT = 60;
+const TOOL_COUNT = 61;
 const NO_OUTPUT_SCHEMA = new Set(["zen_tools_use"]);
 
 interface Harness {
@@ -128,6 +128,34 @@ describe("structured tool results", () => {
         action: "get", workflowId: workflow.id,
       });
       assert.equal((structuredOf(fetched).workflow as Record<string, unknown>).id, workflow.id);
+    } finally {
+      await harness.close();
+    }
+  });
+
+  it("cancels an idle workflow without starting a run", async () => {
+    const harness = await createHarness();
+    try {
+      const created = await callTool(harness.client, "zen_workflow_save", {
+        workflow: {
+          name: "Idle workflow",
+          objective: "Prove the run tool's cancel path.",
+          checkpointState: "active",
+          steps: [
+            { id: "status", tool: "zen_status", dependsOn: [], status: "pending" },
+          ],
+        },
+      });
+      const workflow = structuredOf(created).workflow as Record<string, unknown>;
+      const cancelled = await callTool(harness.client, "zen_workflow_run", {
+        action: "cancel",
+        workflowId: workflow.id,
+      });
+      assert.equal(cancelled.isError, undefined);
+      const result = structuredOf(cancelled);
+      assert.equal(result.action, "cancel");
+      assert.equal(result.cancelled, false);
+      assert.equal(result.running, false);
     } finally {
       await harness.close();
     }

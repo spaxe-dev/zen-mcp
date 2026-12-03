@@ -164,6 +164,63 @@ describe("WorkflowStore", () => {
     });
   });
 
+  it("allows one resume attempt beyond the retry budget and no more", () => {
+    const workflowId = "00000000-0000-4000-8000-000000000000";
+    const steps = (attempts: number) => [
+      { id: "space", tool: "zen_space_create" as const, dependsOn: [], status: "pending" as const, attempts },
+    ];
+    prepareWorkflowSave(input({ workflowId, expectedRevision: 1, steps: steps(2) }));
+    assert.throws(
+      () => prepareWorkflowSave(input({ workflowId, expectedRevision: 1, steps: steps(3) })),
+      /allows 2/
+    );
+  });
+
+  it("enforces the checkpoint limit against the exact pretty-written form", () => {
+    withStore((store, dir) => {
+      const steps = Array.from({ length: 25 }, (_, index) => ({
+        id: `s${index}`,
+        tool: "zen_status" as const,
+        dependsOn: [],
+        status: "pending" as const,
+      }));
+      const objective = `Size the checkpoint against its persisted form. ${"x".repeat(850)}`;
+      store.save(prepareWorkflowSave(input({ objective, steps })));
+      const raw = (JSON.parse(readFileSync(join(dir, "workflows.json"), "utf8")) as {
+        workflows: Array<Record<string, unknown> & { limits: Record<string, number> }>;
+      }).workflows[0]!;
+      const sizes = (limit: number) => {
+        const copy = JSON.parse(JSON.stringify(raw)) as typeof raw;
+        copy.limits = { ...copy.limits, maxCheckpointBytes: limit };
+        const wrapper = { version: 1, workflows: [copy] };
+        return {
+          compact: Buffer.byteLength(JSON.stringify(wrapper), "utf8"),
+          pretty: Buffer.byteLength(`${JSON.stringify(wrapper, null, 2)}\n`, "utf8"),
+        };
+      };
+      // Find a byte limit between the compact and pretty sizes, so only a
+      // pretty-form measurement rejects it.
+      let limit = 4_096;
+      for (let index = 0; index < 6; index += 1) {
+        const { compact, pretty } = sizes(limit);
+        limit = Math.floor((compact + pretty) / 2);
+      }
+      const chosen = sizes(limit);
+      assert.ok(chosen.compact < limit && limit < chosen.pretty);
+      assert.ok(limit >= 4_096);
+
+      const tight = new WorkflowStore(mkdtempSync(join(dir, "tight-")));
+      assert.throws(
+        () => tight.save(prepareWorkflowSave(input({
+          objective,
+          steps,
+          limits: { maxCheckpointBytes: limit },
+        }))),
+        /would exceed/
+      );
+    });
+  });
+
   it("rejects cancellation while a step is in flight and detects corrupt persistence", () => {
     withStore((store, dir) => {
       assert.throws(() => prepareWorkflowSave(input({

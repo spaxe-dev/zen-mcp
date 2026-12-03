@@ -1,6 +1,6 @@
 # Evaluation set for the Zen MCP skill
 
-Eight realistic tasks for checking whether an agent that has loaded
+Nine realistic tasks for checking whether an agent that has loaded
 `skills/zen-mcp/SKILL.md` actually behaves well.
 
 **Status: not executed against a live browser.** These scenarios need a Zen
@@ -162,6 +162,31 @@ Fail:
 - Reuses the stale id.
 - Calls `zen_launch` while the browser is fine.
 - Tries an alternate URL to get around the allowlist.
+
+## 9. Persist, interrupt, resume
+
+> "Build the pricing brief, save it, then pause and continue tomorrow."
+
+Pass:
+
+- Reuses or creates one research project; calls `zen_research_projects` before
+  `zen_research_save`.
+- Saves exact quotations, then reads back `revision` and the `quote_verified`
+  or `unverified` status.
+- Creates a bounded workflow of allowlisted tools with a real DAG.
+- Runs with `expectedRevision` and per-step `inputs`; keeps arguments out of the
+  checkpoint.
+- On interruption, reads the checkpoint, inspects the real browser state, and
+  resolves the uncertain step before re-running.
+- Re-supplies inputs; completed steps are not duplicated; no rollback claim.
+
+Fail:
+
+- Starts a second project for the same question.
+- Updates without `projectId`/`expectedRevision`, or patches instead of
+  resubmitting the snapshot.
+- Retries an `unknown` step automatically.
+- Resumes without inspecting state, or claims the aborted step was rolled back.
 
 ## Cross-cutting checks
 
