@@ -55,9 +55,10 @@ npx tsx --test test/unit/invariants.test.ts
 
 ## Fix-history coverage
 
-The repository has 54 commits whose subject starts with `fix`. Not all of them
-can become property tests: several fix browser chrome behavior that only a live
-Zen process can exercise. The split is:
+The repository has many fix commits. At the time of this work, `origin/main`
+has 36 commits whose subject starts with `fix`, and PR #26 adds two more. Not
+all of them can become property tests: several fix browser chrome behavior
+that only a live Zen process can exercise. The split is:
 
 | Theme | Representative fixes | Covered by |
 | --- | --- | --- |
@@ -72,6 +73,8 @@ Zen process can exercise. The split is:
 | Updates and version | `e5ac4f4`, `9c783f6` | Existing unit tests. |
 | Onboarding and skill offer | `a6c83cc`, `3475031`, `e01f733`, `c43cc58` | Existing unit and integration tests. |
 | Platform and process detection | `09c909d`, `c4ea1eb` | Existing unit tests; live verification remains open. |
+| Research projects and updates | `5343df8`, `c64bbfe`, `434ad39` | Existing unit and integration tests; not direct property targets. |
+| Workflow execution (PR #26) | `bc29824`, `1417a6a`, `e703a0d` | PR #26's own tests; this branch was merged with PR #26 and re-run. |
 | Packaging and symlinks | `d5d6021` | Existing unit tests. |
 | CI and dependency updates | `0a833f1`, `9ecaa3a` | CI only. |
 
