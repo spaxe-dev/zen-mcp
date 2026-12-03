@@ -593,8 +593,6 @@ const pageReadShape = {
   frames: z.array(pageFrameSchema).optional(),
 };
 
-const pageReadSchema = z.looseObject(pageReadShape);
-
 /**
  * Batch reads return the same page object, but repeating the full interactive
  * and metadata schemas once per entry dominates the tool definition. Keep the
@@ -670,8 +668,6 @@ const textSearchShape = {
   limitation: z.string().optional(),
   error: evidenceFailureSchema.optional(),
 };
-
-const textSearchSchema = z.looseObject(textSearchShape);
 
 const searchTabsEntrySchema = z.looseObject({
   tabId: z.string(),

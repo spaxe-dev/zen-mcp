@@ -23,12 +23,16 @@ export function normalizeWebUrl(input: string | null | undefined): URL | null {
 }
 
 export function normalizeDomainEntry(entry: string): string {
-  return String(entry ?? "")
-    .trim()
-    .toLowerCase()
-    .replace(/^\*\./, "")
-    .replace(/^\.+/, "")
-    .replace(/\.+$/, "");
+  const trimmed = String(entry ?? "").trim().toLowerCase();
+  const wildcard = trimmed.startsWith("*.");
+  // A wildcard that only appears after leading dots or spaces is malformed.
+  // Fail closed instead of silently turning it into a broader bare host.
+  if (!wildcard && /^[.\s]+\*\./.test(trimmed)) return "";
+  let value = wildcard ? trimmed.slice(2) : trimmed;
+  value = value.replace(/^[.\s]+/, "").replace(/[.\s]+$/, "");
+  // Hostnames cannot contain a wildcard anywhere else. Keep it invalid.
+  if (value.includes("*")) return "";
+  return value;
 }
 
 export function normalizeDomainList(
@@ -87,7 +91,7 @@ export function normalizeHostRule(value: string): string {
   const trimmed = value.trim().toLowerCase();
   const wildcard = trimmed.startsWith("*.");
   const base = normalizeDomainEntry(trimmed);
-  return wildcard ? `*.${base}` : base;
+  return wildcard && base ? `*.${base}` : base;
 }
 
 /** True when a normalized host matches a bare or wildcard policy rule. */

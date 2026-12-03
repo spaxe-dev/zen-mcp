@@ -182,7 +182,6 @@ const WAIT_MAX_TIMEOUT_MS = 30_000;
 const WAIT_MIN_POLL_MS = 100;
 const WAIT_MAX_POLL_MS = 2_000;
 const WAIT_PROBE_TIMEOUT_MS = 2_500;
-const WAIT_MIN_TIMEOUT_MS = 0;
 
 function isHttpUrl(url: string): boolean {
   try {
@@ -475,14 +474,6 @@ export function createOps(
       await sleep(SPLIT_CLOSE_POLL_MS);
     }
     return true;
-  };
-
-  const workspaces = (): any => {
-    const manager = win.gZenWorkspaces;
-    if (!manager) {
-      throw new OpsError("zen_not_ready", "Zen workspaces are not available yet");
-    }
-    return manager;
   };
 
   const spacesEnabled = (): boolean => {

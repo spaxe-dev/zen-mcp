@@ -73,7 +73,7 @@ export interface PageServer {
 export async function startPageServer(
   html: string | (() => string)
 ): Promise<PageServer> {
-  const server = createServer((req, res) => {
+  const server = createServer((_req, res) => {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     res.end(typeof html === "function" ? html() : html);
   });
