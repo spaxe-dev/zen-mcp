@@ -3452,12 +3452,14 @@ export function createZenMcpServer(
                   ? ((parsed.project as Record<string, unknown>).citations as unknown[]).length
                   : 0;
             const requestedSources =
-              step.tool === "zen_research_save" &&
-              parsed.project !== null &&
-              typeof parsed.project === "object" &&
-              Array.isArray((parsed.project as Record<string, unknown>).sources)
-                ? ((parsed.project as Record<string, unknown>).sources as unknown[]).length
-                : 0;
+              step.tool === "zen_tabs_open"
+                ? requestedUrls
+                : step.tool === "zen_research_save" &&
+                    parsed.project !== null &&
+                    typeof parsed.project === "object" &&
+                    Array.isArray((parsed.project as Record<string, unknown>).sources)
+                  ? ((parsed.project as Record<string, unknown>).sources as unknown[]).length
+                  : 0;
             if (
               requestedUrls > remaining.tabsCreated ||
               requestedCitations > remaining.tabsCreated ||

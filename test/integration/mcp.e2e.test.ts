@@ -2268,6 +2268,37 @@ describe(
       }
     });
 
+    it("rejects source-budget overflow before opening any tabs", async () => {
+      const before = await call("zen_tabs_list", {});
+      const workflow = await call("zen_workflow_save", {
+        workflow: {
+          name: `Workflow source cap ${process.pid}-${Date.now()}`,
+          objective: "Do not open a source when no source budget remains.",
+          checkpointState: "active",
+          limits: { maxSourcesCollected: 1 },
+          steps: [
+            { id: "open", tool: "zen_tabs_open", dependsOn: [], status: "pending" },
+          ],
+        },
+      });
+      const result = await call("zen_workflow_run", {
+        action: "run",
+        workflowId: workflow.workflow.id,
+        expectedRevision: workflow.workflow.revision,
+        inputs: { open: { urls: [page.url, page.url] } },
+      });
+      assert.equal(result.outcome, "blocked");
+      assert.equal(result.stopReason, "workflow_resource_limit");
+      assert.equal(result.steps[0].status, "pending");
+      assert.equal(result.steps[0].failureCode, "workflow_resource_limit");
+      assert.equal(result.usage.tabsCreated, 0);
+      const after = await call("zen_tabs_list", {});
+      assert.deepEqual(
+        after.tabs.map((tab: any) => tab.id),
+        before.tabs.map((tab: any) => tab.id)
+      );
+    });
+
     it("watches a changing page and reports a watch event", async () => {
       // Without a cursor a long poll returns buffered events immediately, so
       // the wait must start after every event the watch could otherwise see.
