@@ -98,9 +98,11 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
   zen_notify:
     "Show a small activity card in Zen. With `space`, it gets a button that takes the user there, which is the handover for a finished background job.",
   zen_workflows:
-    "List saved workflow checkpoints or read one by id. Step states are agent-reported; an in-flight step after interruption is recovery_required and is never replayed automatically.",
+    "List saved workflow checkpoints or read one by id. Step states are agent-reported; an in-flight step after interruption is recovery_required and is never replayed automatically. Run outcome and stop reason are reported separately.",
   zen_workflow_save:
-    "Create or checkpoint a bounded declarative workflow plan. It stores allowlisted MCP step names, dependencies, statuses and safe Space/research/session references, never step arguments or page data. Updating requires the current revision.",
+    "Create or checkpoint a bounded declarative workflow plan. It stores allowlisted MCP step names, dependencies, statuses, retry budgets and safe projected results, never step arguments, URLs or page data. Updating requires the current revision.",
+  zen_workflow_run:
+    "Run or cancel a saved workflow over the guarded tool path. Steps execute in dependency order and each one re-checks policy, read-only mode, consent, Pause and audit. Arguments are supplied per run and never stored. A step is completed only when verified; interruption or cancellation marks uncertain steps unknown for explicit recovery.",
   zen_session_save:
     "Snapshot the window's spaces, tabs, folders, pins and essentials as a named session. Use it before a cleanup or risky restore.",
   zen_session_list:

@@ -133,12 +133,13 @@ Text, URL, and title matching ignore case. A timeout is a normal result with `ma
 | `zen_template_save` | Save a live space as a reusable template |
 | `zen_template_delete` | Delete a user template |
 
-## Workflow checkpoints
+## Workflow checkpoints and execution
 
 | Tool | What it does |
 | --- | --- |
 | `zen_workflows` | List checkpoints or read one saved workflow by id |
 | `zen_workflow_save` | Create or revise a bounded workflow plan and checkpoint agent-reported step outcomes; interrupted steps require explicit recovery and are never replayed automatically |
+| `zen_workflow_run` | Run or cancel a saved workflow. Steps execute in dependency order over the guarded tool path; arguments are supplied per run and never stored. Cancellation and interruption mark uncertain steps `unknown` for explicit recovery |
 
 ## Policy
 

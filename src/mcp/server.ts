@@ -52,8 +52,21 @@ import { TemplateStore } from "../zen/templates.js";
 import {
   prepareWorkflowSave,
   WorkflowStore,
-  workflowSaveInputSchema,
+  workflowAgentSaveInputSchema,
 } from "../zen/workflows.js";
+import {
+  WorkflowExecutor,
+  cancelWorkflowRun,
+  isWorkflowRunning,
+  type WorkflowStepInvoker,
+  type WorkflowStepOutcome,
+} from "../zen/workflow-executor.js";
+import {
+  WORKFLOW_PRE_EXECUTION_CODES,
+  projectWorkflowResult,
+  validateProjectedOutput,
+} from "../zen/workflow-projection.js";
+import { workflowLimitsInputSchema } from "../zen/workflow-limits.js";
 import { BRAND, SERVER_NAME, SERVER_VERSION } from "../shared/brand.js";
 import { errorMetadata } from "../shared/errors.js";
 import {
@@ -87,6 +100,41 @@ type HandlerContext = {
   signal: AbortSignal;
   report: ProgressReporter;
 };
+
+/** Extracts a tool error code and message from a guarded tool result. */
+function workflowToolError(
+  result: ToolResult
+): { code: string; message: string } | null {
+  if (result.isError !== true) return null;
+  const text = result.content?.[0]?.text;
+  if (typeof text !== "string" || text.length === 0) {
+    return { code: "tool_error", message: "The tool failed without a message." };
+  }
+  try {
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    return {
+      code: typeof parsed.code === "string" ? parsed.code : "tool_error",
+      message:
+        typeof parsed.message === "string"
+          ? parsed.message.slice(0, 500)
+          : "The tool failed.",
+    };
+  } catch {
+    return { code: "tool_error", message: text.slice(0, 500) };
+  }
+}
+
+/** Reads the structured value of a guarded tool result. */
+function workflowToolValue(result: ToolResult): unknown {
+  if (result.structuredContent !== undefined) return result.structuredContent;
+  const text = result.content?.[0]?.text;
+  if (typeof text !== "string") return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * The field names are the whole contract; the tool descriptions list the
@@ -3286,7 +3334,7 @@ export function createZenMcpServer(
       title: "Create or checkpoint a workflow",
       description: TOOL_DESCRIPTIONS.zen_workflow_save,
       inputSchema: {
-        workflow: workflowSaveInputSchema.describe(
+        workflow: workflowAgentSaveInputSchema.describe(
           "Bounded full workflow checkpoint. Updates require the current workflowId and expectedRevision."
         ),
       },
@@ -3297,6 +3345,220 @@ export function createZenMcpServer(
         "zen_workflow_save",
         { workflow },
         () => ({ workflow: workflows.save(prepareWorkflowSave(workflow)) }),
+        { extra }
+      )
+  );
+
+  server.registerTool(
+    "zen_workflow_run",
+    {
+      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_workflow_run,
+      title: "Run or cancel a workflow",
+      description: TOOL_DESCRIPTIONS.zen_workflow_run,
+      inputSchema: {
+        action: z
+          .enum(["run", "cancel"])
+          .describe("run executes pending steps; cancel requests a graceful stop."),
+        workflowId: z.string().uuid().describe("Workflow id from zen_workflows."),
+        expectedRevision: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe("Required for run: the revision read from zen_workflows."),
+        inputs: z
+          .record(
+            z.string().max(48),
+            z.record(z.string(), z.unknown())
+          )
+          .optional()
+          .describe(
+            "Per-step arguments keyed by step id. Supplied for this run only and never persisted."
+          ),
+        limits: workflowLimitsInputSchema
+          .optional()
+          .describe("Optional run bounds; may tighten, never widen, the workflow's fixed limits."),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ action, workflowId, expectedRevision, inputs, limits }, extra) =>
+      guarded(
+        "zen_workflow_run",
+        { action, workflowId, expectedRevision, inputs, limits },
+        async ({ signal, report }) => {
+          if (action === "cancel") {
+            const cancelled = cancelWorkflowRun(workflowId);
+            return {
+              action,
+              workflowId,
+              cancelled,
+              running: isWorkflowRunning(workflowId),
+            };
+          }
+          if (expectedRevision === undefined) {
+            throw new Error("expectedRevision is required for action=run.");
+          }
+          const current = workflows.get(workflowId);
+          if (!current) throw new Error("The requested workflow was not found.");
+          if (current.revision !== expectedRevision) {
+            throw new Error(
+              "Workflow revision changed; read the latest checkpoint before running it."
+            );
+          }
+          let progressTick = 0;
+          const invoke: WorkflowStepInvoker = async ({
+            step,
+            signal,
+            inputs: stepInputs,
+            remaining,
+          }): Promise<WorkflowStepOutcome> => {
+            const entry = entryFor(step.tool);
+            if (!entry) {
+              return {
+                status: "not_applied",
+                failureCode: "unsupported_workflow_tool",
+                stop: true,
+              };
+            }
+            let parsed: Record<string, unknown>;
+            try {
+              parsed = await internals.validateToolInput(
+                entry,
+                stepInputs,
+                step.tool
+              );
+            } catch {
+              return {
+                status: "not_applied",
+                failureCode: "invalid_args",
+                stop: true,
+              };
+            }
+            const requestedUrls =
+              step.tool === "zen_tabs_open" && Array.isArray(parsed.urls)
+                ? parsed.urls.length
+                : 0;
+            const requestedCitations =
+              step.tool === "zen_show_evidence_batch" && Array.isArray(parsed.citations)
+                ? parsed.citations.length
+                : step.tool === "zen_research_save" &&
+                    parsed.project !== null &&
+                    typeof parsed.project === "object" &&
+                    Array.isArray((parsed.project as Record<string, unknown>).citations)
+                  ? ((parsed.project as Record<string, unknown>).citations as unknown[]).length
+                  : 0;
+            const requestedSources =
+              step.tool === "zen_research_save" &&
+              parsed.project !== null &&
+              typeof parsed.project === "object" &&
+              Array.isArray((parsed.project as Record<string, unknown>).sources)
+                ? ((parsed.project as Record<string, unknown>).sources as unknown[]).length
+                : 0;
+            if (
+              requestedUrls > remaining.tabsCreated ||
+              requestedCitations > remaining.tabsCreated ||
+              requestedSources > remaining.sourcesCollected
+            ) {
+              return {
+                status: "not_applied",
+                failureCode: "workflow_resource_limit",
+                stop: true,
+              };
+            }
+            let result: ToolResult;
+            try {
+              const stepExtra = {
+                ...extra,
+                signal,
+                _meta: undefined,
+              } as ToolExtra;
+              result = (await internals.executeToolHandler(
+                entry,
+                parsed,
+                stepExtra
+              )) as ToolResult;
+            } catch (error) {
+              return {
+                status: "unknown",
+                failureCode:
+                  typeof (error as { code?: unknown }).code === "string"
+                    ? (error as { code: string }).code
+                    : "invoker_error",
+              };
+            }
+            const failure = workflowToolError(result);
+            if (failure) {
+              const notApplied = WORKFLOW_PRE_EXECUTION_CODES.has(failure.code);
+              return notApplied
+                ? {
+                    status: "not_applied",
+                    failureCode: failure.code,
+                    stop: true,
+                  }
+                : { status: "unknown", failureCode: failure.code };
+            }
+            try {
+              const projection = projectWorkflowResult(
+                step.tool,
+                parsed,
+                workflowToolValue(result)
+              );
+              if (projection.kind === "completed") {
+                if (projection.status === "partial") {
+                  return {
+                    status: "unknown",
+                    failureCode: "partial_result",
+                    outputs: validateProjectedOutput(step.tool, projection.outputs),
+                    ...(projection.usage ? { usage: projection.usage } : {}),
+                  };
+                }
+                return {
+                  status: "completed",
+                  outputs: validateProjectedOutput(step.tool, projection.outputs),
+                  ...(projection.resultReference
+                    ? { resultReference: projection.resultReference }
+                    : {}),
+                  ...(projection.usage ? { usage: projection.usage } : {}),
+                };
+              }
+              if (projection.kind === "not_applied") {
+                return {
+                  status: "not_applied",
+                  failureCode: projection.failureCode,
+                  ...(projection.retryable !== undefined
+                    ? { retryable: projection.retryable }
+                    : {}),
+                  ...(projection.stop !== undefined
+                    ? { stop: projection.stop }
+                    : {}),
+                  ...(projection.usage ? { usage: projection.usage } : {}),
+                };
+              }
+              return {
+                status: "unknown",
+                failureCode: projection.failureCode,
+                ...(projection.usage ? { usage: projection.usage } : {}),
+              };
+            } catch {
+              return { status: "unknown", failureCode: "projection_failed" };
+            }
+          };
+          const executor = new WorkflowExecutor({ store: workflows, invoke });
+          const result = await executor.run(workflowId, {
+            signal,
+            ...(inputs ? { inputs } : {}),
+            ...(limits ? { limits } : {}),
+            onProgress: (event) => {
+              progressTick += 1;
+              report.report(progressTick, event.total, event.message);
+            },
+          });
+          return { action, ...result };
+        },
         { extra }
       )
   );

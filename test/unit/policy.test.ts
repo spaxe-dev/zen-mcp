@@ -157,7 +157,9 @@ describe("capability registry", () => {
   it("keeps workflow checkpoints behind their own read and write capabilities", () => {
     assert.deepEqual(capabilitiesForTool("zen_workflows"), ["workflow.read"]);
     assert.deepEqual(capabilitiesForTool("zen_workflow_save"), ["workflow.write"]);
+    assert.deepEqual(capabilitiesForTool("zen_workflow_run"), ["workflow.write"]);
     assert.equal(MUTATING_TOOLS.has("zen_workflow_save"), true);
+    assert.equal(MUTATING_TOOLS.has("zen_workflow_run"), true);
     assert.equal(MUTATING_TOOLS.has("zen_workflows"), false);
   });
 

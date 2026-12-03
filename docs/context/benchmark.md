@@ -59,6 +59,17 @@ The largest definitions are `zen_read_page` (6,654), `zen_type` (4,103),
 `zen_click` (3,711), `zen_wait_for` (3,091) and `zen_show_evidence_batch`
 (2,946).
 
+## Phase 7 workflow surface
+
+The workflow execution candidate adds `zen_workflow_run` and expands the
+checkpoint schema. Its measured surface is 19 Research, 43 Core and 61 Full
+tools. Current definitions measure 43,936 chars for Research, 87,376 for Core
+and 106,870 for Full. These exact character counts give a 58.3% reduction for
+Research versus Full; they do not establish provider token savings. The Core
+and Full caps are 92,000 and 112,000 characters, leaving about 3% headroom for
+each. These are deliberate limits for the expanded tool contract, not token
+estimates. The real-agent A/B is still outstanding.
+
 ## Per-tool cost
 
 `docs/context/current.json` records, for every tool: name length, description

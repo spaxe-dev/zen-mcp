@@ -26,7 +26,7 @@ Status: **0.6.3, pre-1.0.** Windows is the only platform with a live-tested Zen 
 - Saves window layouts as sessions and reusable space templates.
 - Enforces policy outside the model with a capability policy, four access modes, website rules, an audit log, one-time consent, and an owned-browser boundary.
 
-There are 55 tools, 6 live resources, and 3 prompts. Tool arguments are structured, results are typed, and page content is treated as data, not instructions. The full surface is in [docs/tools.md](https://github.com/spaxe-dev/zen-mcp/blob/main/docs/tools.md).
+There are 61 tools, 6 live resources, and 4 prompts. Tool arguments are structured, results are typed, and page content is treated as data, not instructions. The full surface is in [docs/tools.md](https://github.com/spaxe-dev/zen-mcp/blob/main/docs/tools.md).
 
 ## Who it is for
 
@@ -57,9 +57,9 @@ It is not a general WebDriver replacement. Clicking and typing exist so an agent
 | Organization | Spaces, folders, tabs, pins, essentials, split view, Glance, Firefox containers |
 | Awareness | History search, recently closed tabs, bookmarks, duplicate and stale tab audit, domain grouping, bounded tab and navigation events |
 | Coordination | Progress card with Stop, in-browser questions, notifications, tab watches, one event stream with a cursor |
-| Repeatability | Session snapshots, reusable space templates and revisioned workflow checkpoints |
+| Repeatability | Session snapshots, reusable space templates, revisioned workflow checkpoints and bounded workflow execution |
 | Policy | Owned browser, one-time consent, global Pause, read-only mode, domain allowlist, JSONL audit log |
-| Interface | 60 tools, 6 resources, 4 prompts, structured results, progress notifications, cancellation |
+| Interface | 61 tools, 6 resources, 4 prompts, structured results, progress notifications, cancellation |
 
 ![The Research space with a Reading folder, an essential tab, and the agent progress card](https://raw.githubusercontent.com/spaxe-dev/zen-mcp/main/docs/screenshots/v0.2-space-overview.png)
 
@@ -190,7 +190,7 @@ If `zen-mcp` is not on `PATH`, use the absolute path to `dist/cli.js` as `comman
 
 ### Install the agent skill
 
-The repository also ships an agent skill that teaches a connected agent to use these tools well: background research in spaces, source comparisons, evidence checks, tab triage, and cleanup.
+The repository also ships an agent skill that teaches a connected agent to use these tools well: background research in spaces, persistent research projects, source comparisons, evidence checks, bounded workflow execution and recovery, tab triage, and cleanup.
 
 ```sh
 npx skills add spaxe-dev/zen-mcp --skill zen-mcp --global --yes
@@ -247,7 +247,7 @@ Do not point `profilePath` at your normal profile unless that is the tradeoff yo
 
 ## Tool surfaces and discovery
 
-By default the server exposes a 17-tool **Research** surface: status, spaces, background tabs, reads and search, evidence, progress, events, configuration, notification, and two discovery tools. Set `toolSurface` to `core` (38 tools) or `full` (all 55) when a client needs the whole surface up front.
+By default the server exposes a 19-tool **Research** surface: status, spaces, background tabs, reads and search, evidence, persistent research, progress, events, configuration, notification, and two discovery tools. Set `toolSurface` to `core` (43 tools) or `full` (all 61) when a client needs the whole surface up front.
 
 Capabilities outside the active surface remain available. `zen_tools_search` finds them by keyword, category, or exact name and returns the input schema; `zen_tools_use` invokes one with normal validation, policy, audit, and result shape. `zen_tools_use({ publish: true })` adds a tool to `tools/list` when the client honors tool list changes. The `zen://capabilities` resource lists every tool, and `npm run context:check` enforces the context budget.
 

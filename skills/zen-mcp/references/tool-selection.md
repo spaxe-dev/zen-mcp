@@ -3,13 +3,13 @@
 **Read this when** you know the intent but not the tool, when you are choosing
 between read formats, or when a parameter name does not match what you expected.
 
-Every tool below exists in Zen MCP 0.6.0. Names and parameters are taken from
+Every tool below exists in Zen MCP 0.6.3. Names and parameters are taken from
 the registered schemas. Defaults are server-side unless noted.
 
 ## Surfaces and discovery
 
-The server starts on one of three surfaces: `research` (17 tools, the default),
-`core` (38) or `full` (55). Surface membership only changes what `tools/list`
+The server starts on one of three surfaces: `research` (19 tools, the default),
+`core` (43) or `full` (61). Surface membership only changes what `tools/list`
 returns; every tool remains callable through the gateway.
 
 - `zen_tools_search({ query })` searches names, summaries, categories and
@@ -118,6 +118,21 @@ There is no separate selection tool.
 | `zen_show_evidence` | `url`, `quote` (≤20,000), `claim`, `context`, `source_title`, `tab_id`, `min_confidence` (0.5-1, default 0.85), `highlight_ms` (1,000-120,000, default 20,000), `focus` (default false) | Reuses or opens the source, matches, scrolls, marks. |
 | `zen_show_evidence_batch` | `citations` (1-20; `url`, `quote`, `claim`, `context`, `source_title`, `tab_id`), `focus`, `min_confidence`, `highlight_ms`, `concurrency` (1-3, default 2) | Max 5 citations per source. All URLs checked before opening. |
 | `zen_clear_evidence` | `tab_id` | Removes only bridge-created overlays. |
+
+## Research and workflows
+
+| Tool | Parameters | Notes |
+| --- | --- | --- |
+| `zen_research_projects` | `action` (`list`/`get`), `projectId`, `limit` (1-100) | Read-only. Policy filters sources, claims and relationships; `filtered*` counts report it. |
+| `zen_research_save` | `project` (full snapshot) | Full replace, not a patch. `projectId` + `expectedRevision` update; every quotation is rechecked through Evidence Mode. |
+| `zen_research_delete` | `projectId`, `expectedRevision` | Destructive. Removes the record only, never the Space or tabs. |
+| `zen_workflows` | `action` (`list`/`get`), `workflowId`, `limit` (1-50) | Read-only checkpoint ledger with revision and run state. |
+| `zen_workflow_save` | `workflow` (full plan) | Create or checkpoint. Update needs `workflowId` + `expectedRevision`; limits, step tools, dependencies and retry budgets are immutable. |
+| `zen_workflow_run` | `action` (`run`/`cancel`), `workflowId`, `expectedRevision` (run), `inputs`, `limits` | Mutating. Runs ready steps in dependency order over the guarded path; step inputs are never persisted. |
+
+Research snapshot: `name` (1-64), `question` (1-1,000), `scope`, `spaceId`/`spaceName`, `status` (`in_progress`/`complete`), `sources` (max 20), `claims` (max 20), `relationships` (max 50). A claim has up to 5 evidence items.
+
+Workflow steps: `id` (1-48), `tool` (allowlisted), `dependsOn` (max 10), `status`, optional `resultReference`, `failureCode`, `resolution`, `maxRetries` (0-3), `attempts`, `outputs`. A reference is `{ "$ref": "stepId:path" }`.
 
 ## History, bookmarks, and cleanup
 

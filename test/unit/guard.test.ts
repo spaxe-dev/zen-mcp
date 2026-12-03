@@ -131,6 +131,7 @@ describe("MUTATING_TOOLS", () => {
       "zen_research_save",
       "zen_research_delete",
       "zen_workflow_save",
+      "zen_workflow_run",
       "zen_template_save",
       "zen_template_delete",
       "zen_template_apply",

@@ -101,10 +101,37 @@ zen_read_page({ tabId, selector: "#pricing", maxChars: 6000 })
 Prefer `zen_find_text` when you need to know whether a phrase exists and where;
 prefer `selector` when you need the surrounding content.
 
-### 6. Keep notes as you go
+### 6. Save the research ledger
 
-Zen MCP has no built-in research ledger. Keep a compact note per source in the
-conversation or in the artifact you are writing:
+`zen_research_save` persists the snapshot, so a later turn can resume without
+re-reading every tab. Reuse an existing project rather than starting a second
+one:
+
+```text
+zen_research_projects({ action: "list" })
+zen_research_projects({ action: "get", projectId })   # read revision
+```
+
+A save is a **full snapshot**, not a patch. Supply `name`, `question`,
+`status` (`in_progress`/`complete`), `sources[]`, `claims[]`,
+`relationships[]`, and `spaceId`/`spaceName` to link the project to its Space.
+
+- Source: `url`, `sourceType` (`primary`/`secondary`/`reference`/`dataset`/
+  `commentary`/`other`/`unknown`), `quality`, `relevance`, plus optional
+  title, author, publisher and date.
+- Claim: `id`, `text`, `kind` (`source_reported`/`agent_inference`/`unknown`),
+  and up to 5 `evidence` items (`sourceUrl`, `quote`, `context?`).
+- Every quotation is re-checked through Evidence Mode on save. The result is
+  `quote_verified` or `unverified`; fix or label a miss.
+- To update, send `projectId` + `expectedRevision`. A stale revision is
+  rejected: re-read and resubmit the whole snapshot.
+- `zen_research_delete` needs both ids and removes only the record, not the
+  Space or tabs.
+
+A verified quote proves the page contains the text. It does not prove the
+claim is true, current, or representative.
+
+A compact note per source is still useful in the conversation:
 
 ```text
 Source: <title> — <url> (read 2026-11-20)
@@ -145,6 +172,97 @@ Comparison fails when each source is read differently. Fix the shape first:
    load". Never fill a gap with a plausible guess.
 
 Use `zen_split_view` only if the user asked to see the comparison side by side.
+
+## Declarative workflows
+
+Use a workflow when the same ordered plan will run more than once or must
+survive an interruption. Checkpoints store the plan, statuses and small
+projected results; they do not store step arguments, URLs or page text.
+
+```text
+zen_workflow_save({ workflow: {
+  name: "EV pricing",
+  objective: "Collect and save evidence on EV charging prices.",
+  checkpointState: "active",
+  spaceName: "EV pricing",
+  steps: [
+    { id: "space", tool: "zen_space_create", dependsOn: [], status: "pending" },
+    { id: "open",  tool: "zen_tabs_open",   dependsOn: ["space"], status: "pending" },
+    { id: "read",  tool: "zen_read_pages",  dependsOn: ["open"],  status: "pending" },
+    { id: "save",  tool: "zen_research_save", dependsOn: ["read"], status: "pending" }
+  ]
+} })
+```
+
+Run it with the revision returned by the save (shown as `1` here) and per-step
+inputs:
+
+```text
+zen_workflow_run({ action: "run", workflowId, expectedRevision: 1, inputs: {
+  space: { name: "EV pricing" },
+  open:  { urls: ["https://example.com/pricing"], space: "EV pricing" },
+  read:  { tabIds: { "$ref": "open:tabIds" } },
+  save:  { project: { name: "EV pricing", question: "...", status: "complete",
+                      sources: [...], claims: [...], relationships: [] } }
+} })
+```
+
+If the run is interrupted during `read`, the checkpoint reports `read` as
+`unknown` and `recoveryRequired: true`. Do not rerun yet. Revisions below are
+illustrative; always use the values returned by the save and `get` calls:
+
+```text
+zen_workflows({ action: "get", workflowId })          # inspect state
+# inspect the browser: did the read happen? then resolve explicitly
+zen_workflow_save({ workflow: {
+  workflowId, expectedRevision: 2, checkpointState: "active",
+  name: "EV pricing", objective: "...",
+  steps: [
+    { id: "space", tool: "zen_space_create", dependsOn: [], status: "completed" },
+    { id: "open",  tool: "zen_tabs_open",   dependsOn: ["space"], status: "completed" },
+    { id: "read",  tool: "zen_read_pages",  dependsOn: ["open"],  status: "pending",
+      resolution: "observed_not_applied" },
+    { id: "save",  tool: "zen_research_save", dependsOn: ["read"], status: "pending" }
+  ]
+} })
+zen_workflow_run({ action: "run", workflowId, expectedRevision: 3, inputs: { ... } })
+```
+
+Completed steps are skipped, so `space` and `open` are not duplicated. Inputs
+must be supplied again; they were never persisted. `observed_completed` keeps
+a step `completed`; `operator_reviewed` settles it as `completed`, `failed` or
+`skipped`. Never mark `unknown` as `not_applied` without inspecting the browser.
+
+### Checkpoints and recovery
+
+Checkpoint state is `active` or `cancelled`. Step status is `pending`,
+`running`, `completed`, `failed`, `unknown` or `skipped`. Workflow status is
+`planned`, `in_progress`, `recovery_required`, `partial`, `cancelled`,
+`completed`, `paused` or `blocked`.
+
+- `zen_workflows({ action: "list" })` shows revision, completion and
+  `recoveryRequired`; `get` returns the full plan and `run` block.
+- `zen_workflow_save` needs `workflowId` + `expectedRevision` to update. Step
+  tool, dependencies and retry budget are immutable; a terminal step cannot be
+  replayed or reset.
+- `running`/`unknown` steps make `recoveryRequired` true. Resolve each one
+  explicitly before setting `checkpointState: "active"`.
+- `run` reports `outcome`, `stopReason`, per-step status and usage counts.
+  Progress is reported per transition, and the checkpoint is persisted after
+  each one.
+- `zen_workflow_run` is blocked in read-only mode, like any mutating tool.
+
+### Limits and cancel
+
+`zen_workflow_run` accepts optional `limits` that may tighten, never widen, the
+workflow's fixed limits: `maxConcurrency`, `maxDurationMs`,
+`maxRetriesPerStep`, `maxTotalRetries`, `maxTabsCreated`,
+`maxSourcesCollected`, `maxIntermediateResultBytes`, `maxCheckpointBytes`.
+
+`zen_workflow_run({ action: "cancel", workflowId })` stops scheduling and
+aborts in-flight work. It returns `cancelled` and `running`. The checkpoint
+becomes `cancelled`; uncertain steps become `unknown`. Cancellation is not
+rollback.
 
 ## Monitoring a page
 
