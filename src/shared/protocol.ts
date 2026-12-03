@@ -404,18 +404,6 @@ export interface BrowserEventPayload {
   label?: string;
 }
 
-export interface ProgressParams {
-  title: string;
-  step?: string;
-  detail?: string;
-  /** Completion ratio between 0 and 1. */
-  progress?: number;
-  tone?: ActivityTone;
-  stoppable?: boolean;
-  /** Hide the progress card instead of updating it. */
-  done?: boolean;
-}
-
 export type WatchMode = "change" | "appear" | "disappear";
 
 export interface WatchParams {
@@ -976,16 +964,6 @@ export interface TextSearchResult {
   error?: EvidenceFailure;
 }
 
-export interface SearchTabsParams {
-  query: string;
-  space?: string;
-  tabIds?: string[];
-  maxTabs?: number;
-  maxMatchesPerTab?: number;
-  contextChars?: number;
-  caseSensitive?: boolean;
-}
-
 export interface SearchTabsEntry {
   tabId: string;
   ok: boolean;
@@ -1009,13 +987,6 @@ export interface SearchTabsResult {
   results: SearchTabsEntry[];
 }
 
-export interface BatchReadParams {
-  tabIds: string[];
-  maxChars?: number;
-  format?: ReadFormat;
-  selector?: string;
-}
-
 export interface BatchReadEntry {
   tabId: string;
   ok: boolean;
@@ -1027,10 +998,6 @@ export interface BatchReadEntry {
 
 export interface BatchReadResult {
   pages: BatchReadEntry[];
-}
-
-export interface BridgeStatusPayload {
-  status: BridgeStatus;
 }
 
 export interface AskResult {

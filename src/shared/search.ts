@@ -95,8 +95,8 @@ function foldedSpans(
     const index = canonicalPage.text.indexOf(canonicalQuery, from);
     if (index === -1) break;
     from = index + Math.max(1, canonicalQuery.length);
-    const start = canonicalPage.starts[index];
-    const end = canonicalPage.ends[index + canonicalQuery.length - 1];
+    const start = canonicalPage.rawStartAt(index);
+    const end = canonicalPage.rawEndAt(index + canonicalQuery.length - 1);
     if (start === undefined || end === undefined || end <= start) continue;
     const key = `${start}:${end}`;
     if (seen.has(key)) continue;

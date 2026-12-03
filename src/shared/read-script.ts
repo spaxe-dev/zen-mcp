@@ -1,5 +1,4 @@
 import type {
-  PageClassification,
   PageElement,
   PageHeading,
   PageLink,
@@ -25,7 +24,6 @@ import {
   SEMANTIC_MAX_SAMPLES,
   SEMANTIC_MAX_SHADOW_ROOTS,
   SEMANTIC_MAX_SIGNALS,
-  SEMANTIC_REGION_ROLES,
   coerceSemanticPage,
   leanSemanticPage,
 } from "./semantic.js";

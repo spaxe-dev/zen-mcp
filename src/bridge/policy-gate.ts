@@ -24,8 +24,6 @@ import {
   validatePolicy,
 } from "../shared/policy-schema.js";
 
-export const POLICY_REFRESH_MS = 700;
-
 export type PolicyFileObservation =
   | { status: "unchanged" }
   | { status: "missing" }

@@ -47,6 +47,16 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   redirects, and hides or skips metadata and stored session and template URLs
   that the policy would not open.
 
+### Performance
+
+- Evidence and literal-search canonicalization now scans printable ASCII runs
+  natively and keeps a compact offset map instead of three per-character
+  arrays. On a 1 MB ASCII page, canonicalization dropped from about 523 ms to
+  2.2 ms, case-insensitive literal search from about 525 ms to 5.1 ms, and
+  normalized evidence matching from about 506 ms to 2.8 ms. Exact matching is
+  unchanged, and fuzzy matching is now bounded by edit distance rather than
+  canonicalization.
+
 ### Security
 
 - Bridge operations fail closed when the policy file disappears, cannot be
@@ -77,6 +87,11 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Windows command-injection vulnerability in batch-file spawning.
 - Windows config lookup now falls back to the standard roaming AppData
   directory when `APPDATA` is unset, matching the documented config location.
+- Domain allowlist entries are normalized by the shared URL policy instead of
+  a second parser in `config.ts`. Leading wildcard/dot/space combinations and
+  trailing dots are removed consistently, normalization is idempotent, and
+  malformed wildcard placement fails closed instead of broadening a legacy
+  allowlist.
 - Corrected the documented version drift in `docs/handoff/surface.md` and
   `AGENTS.md`, which still described 0.6.0 while the package and registry are
   at 0.6.3.
