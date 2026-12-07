@@ -4,7 +4,7 @@ All notable changes to Zen MCP are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.6.5] - 2026-12-07
 
 ### Added
 
@@ -13,6 +13,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Bounded workflow execution runs a saved checkpoint over the same guarded tool path as direct calls. Steps run in dependency order, references resolve only from completed transitive dependencies, each step is re-checked against policy, read-only mode, consent, Pause and audit, and a step is completed only when its result is verified. Cancellation stops scheduling, aborts in-flight work where supported and records uncertain outcomes as `unknown`; resume requires explicit recovery and never replays a completed step. Run inputs are supplied per run and are never persisted. A run refuses a checkpoint with no pending steps, so it can never report `completed` without executing anything, and every step in a run result exposes agent-reported provenance plus whether this run executed it.
 - The research brief prompt now guides source collection, quotation verification, synthesis and resumable project storage. `zen_workspace_handoff` guides collection in a named Space and Folder with a cited handoff.
 - Updater recovery verifies the loaded server and installed package against the requested version, persists interrupted-install state, and prevents automatic retry after interruption.
+- Deterministic invariant and property tests, with a coverage map in `docs/invariants.md`, cover URL-policy idempotency and wildcard fail-closed behavior, the capability mode matrix, evidence canonicalization and offsets, literal search, evidence matching, audit redaction, bounded inputs and config fail-closed parsing.
 
 
 - A capability policy at `policy.json` with four cumulative modes
@@ -87,19 +88,18 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   trailing dots are removed consistently, normalization is idempotent, and
   malformed wildcard placement fails closed instead of broadening a legacy
   allowlist.
-- Corrected the documented version drift in `docs/handoff/surface.md` and
-  `AGENTS.md`, which still described 0.6.0 while the package and registry are
-  at 0.6.3.
 
 ### Performance
 
 - Evidence and literal-search canonicalization now scans printable ASCII runs
   natively and keeps a compact offset map instead of three per-character
-  arrays. On a 1 MB ASCII page, canonicalization dropped from about 575 ms to
-  2.4 ms, case-insensitive literal search from about 594 ms to 4.6 ms, and
-  normalized evidence matching from about 555 ms to 2.7 ms. Exact matching is
-  unchanged, and fuzzy matching is now bounded by edit distance rather than
-  canonicalization.
+  arrays. On a 1 MB predominantly ASCII page (Node 22, Ryzen 7 4800H),
+  canonicalization dropped from about 575 ms to 2.4 ms, case-insensitive
+  literal search from about 594 ms to 4.6 ms, and normalized evidence matching
+  from about 555 ms to 2.7 ms. Exact matching is unchanged, and fuzzy matching
+  is now bounded by edit distance rather than canonicalization. Mixed-script
+  and heavily accented pages take the slower fallback, so the full speedup
+  applies to ASCII-heavy content, not every page.
 
 ### Security
 
@@ -519,6 +519,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Changes for 0.1.0 and 0.2.0 are not recorded here. See the release notes on
 GitHub.
 
+[0.6.5]: https://github.com/spaxe-dev/zen-mcp/releases/tag/v0.6.5
 [0.6.3]: https://github.com/spaxe-dev/zen-mcp/releases/tag/v0.6.3
 [0.6.2]: https://github.com/spaxe-dev/zen-mcp/releases/tag/v0.6.2
 [0.6.1]: https://github.com/spaxe-dev/zen-mcp/releases/tag/v0.6.1
