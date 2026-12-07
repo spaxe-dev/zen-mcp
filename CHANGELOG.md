@@ -103,6 +103,7 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Security
 
+- Updated the `ws` WebSocket dependency from 8.22.0 to 8.23.1 to address GHSA-37g9-w4hg-h9qr, a memory-exhaustion denial of service caused by unbounded automatic pong responses.
 - Bridge operations fail closed when the policy file disappears, cannot be
   read, is invalid, or changes to a lower or rewritten revision. Site checks
   always use browser-owned URLs, including cross-origin frame URLs, and a
