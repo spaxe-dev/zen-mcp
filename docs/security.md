@@ -76,7 +76,7 @@ The four modes are cumulative:
 | `permissive` | Adds evidence display, space delete, history, bookmarks, clipboard writes, and session and template writes. |
 | `full` | Everything that is not permanently denied. |
 
-With permanent denies excluded, the current effective capability counts are 5 in `restricted`, 34 in `normal`, 42 in `permissive` and 42 in `full`.
+With permanent denies excluded, the current effective capability counts are 5 in `restricted`, 36 in `normal`, 46 in `permissive` and 46 in `full`.
 
 Evaluation is deterministic and follows one order: an invalid policy, an unknown capability, a permanent deny, a permanent restriction, an explicit deny, an explicit allow or the mode, then website rules. A later rule never rescues an earlier deny. Permanent denies cannot be allowed by any mode, override or website rule: they cover downloads, internal privileged pages, cookies, saved passwords, settings, extensions, browsing data, the profile filesystem, DevTools, uploads, software installation and screenshots.
 

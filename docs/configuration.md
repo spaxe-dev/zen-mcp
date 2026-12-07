@@ -62,7 +62,7 @@ Config file:
 - macOS and Linux: `$XDG_CONFIG_HOME/zen-mcp/config.json` when `XDG_CONFIG_HOME` is set, otherwise `~/.config/zen-mcp/config.json`
 - Any platform: the path in `ZEN_MCP_CONFIG`
 
-Data directory (sessions, templates, audit log, and the default agent profile):
+Data directory (sessions, templates, research projects, workflows, audit log, and the default agent profile):
 
 - `dataDir` in the config, or
 - `ZEN_MCP_DATA_DIR`, or
@@ -74,6 +74,8 @@ Files inside the data directory:
 | --- | --- |
 | `sessions.json` | Saved window snapshots |
 | `templates.json` | User space templates |
+| `research.json` | Saved research projects, sources, claims and quotations |
+| `workflows.json` | Workflow checkpoints and the latest run state |
 | `audit.jsonl` | Audit log, rotated to `audit.jsonl.1` at 5 MB |
 | `update.json` | Newest release the update banner already prompted for |
 | `agent-profile/` | Default dedicated Zen profile |
@@ -177,7 +179,7 @@ Environment variables override the file for that process. They are never written
 | Variable | Effect |
 | --- | --- |
 | `ZEN_MCP_CONFIG` | Config file path |
-| `ZEN_MCP_DATA_DIR` | Sessions, templates, audit log, update prompt memory, and the default agent profile directory |
+| `ZEN_MCP_DATA_DIR` | Sessions, templates, research projects, workflows, audit log, update prompt memory, and the default agent profile directory |
 | `ZEN_MCP_ZEN_PATH` | Zen executable |
 | `ZEN_MCP_PROFILE` | Custom agent profile directory |
 | `ZEN_MCP_USE_DEFAULT_PROFILE` | `1`, `true`, `yes`, or `on` uses Zen's normal profile instead of the dedicated one |
