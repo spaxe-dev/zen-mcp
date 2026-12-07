@@ -127,6 +127,7 @@ Resources return errors as JSON instead of failing the request. The message desc
 - PDF text extraction depends on Zen's PDF viewer and is unreliable for hidden tabs.
 - Watches run in the server process and stop when it exits. They do not survive a restart.
 - Consent is per server process, not per browser window. Approval is reused across relaunches, and a decline requires a server restart.
+- The approval card and its denial/timeout paths are exercised by automated security tests in a headless run. A recorded manual walkthrough of the visible desktop card has not been captured for this release, and no macOS/Linux desktop consent check has been performed.
 - `zen_essentials` captures a tab's space and pinned state before adding it and restores both when it is removed. The bridge never switches the user's space to do this. If Zen refuses the move back, the result includes a `limitation`; the essential still works, but the tab may need to be moved with the space tools.
 - `zen_split_close` keeps the original tabs open and closes only clearly synthetic leftovers, such as a New Tab or blank tab that appeared while closing. A new non-empty tab that duplicates a source URL may have been opened by the user, so it is never closed automatically; the result includes a `limitation` with its id and title.
 - Read-only mode blocks mutations, not reads. Session and template listings still show stored URLs.

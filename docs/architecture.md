@@ -65,12 +65,14 @@ Space and folder operations use Zen's own JS APIs (`gZenWorkspaces`, `gZenFolder
 | Config | Config file | Yes |
 | Sessions | `<data>/sessions.json` | Yes |
 | Templates | `<data>/templates.json` | Yes |
+| Research projects | `<data>/research.json` | Yes |
+| Workflows | `<data>/workflows.json` | Yes |
 | Audit log | `<data>/audit.jsonl` and `.1` | Yes |
 | Update prompt state | `<data>/update.json` | Yes |
 | Default agent profile | `<data>/agent-profile/` | Yes |
 | Consent, pause, watches, evidence tracking, tab mapping | Server or bridge memory | No |
 
-Sessions and templates are sanitized and capped before use. They are written atomically with owner-only permissions, and a symlink at the target is refused rather than followed. The audit log is owner-only where the platform supports POSIX modes and rotates at 5 MB with one backup.
+Sessions, templates, research projects and workflows are sanitized and capped before use. They are written atomically with owner-only permissions, and a symlink at the target is refused rather than followed. The audit log is owner-only where the platform supports POSIX modes and rotates at 5 MB with one backup.
 
 ## Boundaries
 

@@ -3,7 +3,7 @@
 **Read this when** you know the intent but not the tool, when you are choosing
 between read formats, or when a parameter name does not match what you expected.
 
-Every tool below exists in Zen MCP 0.6.3. Names and parameters are taken from
+Every tool below exists in Zen MCP 0.6.5. Names and parameters are taken from
 the registered schemas. Defaults are server-side unless noted.
 
 ## Surfaces and discovery

@@ -8,7 +8,7 @@ import {
 describe("bridge public surface", () => {
   it("exposes a token identifier but never the authentication token", () => {
     const surface = createBridgeSurface({
-      version: "0.6.3",
+      version: "0.6.5",
       tokenId: "abc123",
       windowId: "win-1",
       isConnected: () => true,
@@ -32,7 +32,7 @@ describe("bridge public surface", () => {
     let reconnects = 0;
     let destroys = 0;
     const surface: BridgeSurface = createBridgeSurface({
-      version: "0.6.3",
+      version: "0.6.5",
       tokenId: "abc123",
       windowId: "win-1",
       isConnected: () => false,

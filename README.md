@@ -13,7 +13,7 @@
 
 Zen MCP is an MCP server that lets an AI agent work inside [Zen Browser](https://zen-browser.app) using Zen's own spaces, folders, and tabs. The agent can research in background tabs, read and search pages without switching what you are looking at, ask you a question in a small in-browser card, and show the evidence behind an answer.
 
-Status: **0.6.3, pre-1.0.** Windows is the only platform with a live-tested Zen launch. The public API, tools, and configuration keys can still change. See [Current maturity](#current-maturity-and-platform-support) and [Known limitations](https://github.com/spaxe-dev/zen-mcp/blob/main/docs/troubleshooting.md#known-limitations).
+Status: **0.6.5, pre-1.0.** Windows is the only platform with a live-tested Zen launch. The public API, tools, and configuration keys can still change. See [Current maturity](#current-maturity-and-platform-support) and [Known limitations](https://github.com/spaxe-dev/zen-mcp/blob/main/docs/troubleshooting.md#known-limitations).
 
 ## What it does
 
@@ -119,7 +119,7 @@ npx @spaxe-dev/zen-mcp setup
 Each GitHub release also attaches a package tarball and `SHA256SUMS`:
 
 ```sh
-npm install -g ./zen-mcp-0.6.3.tgz
+npm install -g ./zen-mcp-0.6.5.tgz
 zen-mcp setup
 ```
 
@@ -275,10 +275,10 @@ The full threat model and enforcement details are in [docs/security.md](https://
 
 Zen MCP is usable but pre-1.0. The tool surface and configuration keys have changed between minor releases, and they can change again.
 
-- **Windows** is the only platform with a live-tested launch, consent card, evidence overlay, and shutdown against Zen 1.24b.
+- **Windows** is the only platform with a live-tested launch, evidence overlay, and shutdown against Zen 1.24b.
 - **macOS and Linux** compile and pass unit tests on CI, but no live Zen launch has been verified. Report what you see if you test them.
 - **The live suite is manual.** It needs Zen and a desktop session and is not part of CI or the release workflow.
-- **Unit tests are broad but not exhaustive.** On Windows, `npm test` runs the full unit suite and skips eight environment-dependent tests. The live suite has 61 declarations across three files.
+- **Unit tests are broad but not exhaustive.** On Windows, `npm test` runs the full unit suite and skips 15 environment-dependent tests. The live suite has 67 declarations across three files.
 - **One agent browser per machine.** Current Zen builds use Marionette port 2828, and this server cannot share it.
 
 ## Known limitations
@@ -292,6 +292,7 @@ Zen MCP is usable but pre-1.0. The tool surface and configuration keys have chan
 - PDF reads depend on Zen's PDF viewer and are unreliable for hidden tabs. Open the PDF and retry if you get `pdf_unreadable`.
 - Fuzzy evidence matches are reported with `verified: false`. A batch is `ok` only when every citation matched and every match was verified.
 - Watches live in the server process and do not survive a restart.
+- The approval card is covered by automated security tests, but a recorded manual desktop consent walkthrough is not part of the release evidence.
 - The startup race before lockdown and same-user local attackers are outside what the harness can fully prevent.
 
 See [docs/troubleshooting.md#known-limitations](https://github.com/spaxe-dev/zen-mcp/blob/main/docs/troubleshooting.md#known-limitations) for the complete list.
