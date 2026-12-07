@@ -8,11 +8,9 @@
 
 import { z } from "zod";
 import {
-  CAPABILITIES,
   CAPABILITY_IDS,
   POLICY_MODES,
   POLICY_SCHEMA_VERSION,
-  isCapabilityId,
   isPermanentDeny,
   type CapabilityOverrides,
   type CapabilityRestrictions,
@@ -281,6 +279,3 @@ export function serializePolicy(policy: Policy): string {
 }
 
 /** True for capability ids used by tests and the CLI help text. */
-export function knownCapability(value: string): value is keyof typeof CAPABILITIES {
-  return isCapabilityId(value);
-}

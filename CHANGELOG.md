@@ -82,9 +82,24 @@ uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   Windows command-injection vulnerability in batch-file spawning.
 - Windows config lookup now falls back to the standard roaming AppData
   directory when `APPDATA` is unset, matching the documented config location.
+- Domain allowlist entries are normalized by the shared URL policy instead of
+  a second parser in `config.ts`. Leading wildcard/dot/space combinations and
+  trailing dots are removed consistently, normalization is idempotent, and
+  malformed wildcard placement fails closed instead of broadening a legacy
+  allowlist.
 - Corrected the documented version drift in `docs/handoff/surface.md` and
   `AGENTS.md`, which still described 0.6.0 while the package and registry are
   at 0.6.3.
+
+### Performance
+
+- Evidence and literal-search canonicalization now scans printable ASCII runs
+  natively and keeps a compact offset map instead of three per-character
+  arrays. On a 1 MB ASCII page, canonicalization dropped from about 575 ms to
+  2.4 ms, case-insensitive literal search from about 594 ms to 4.6 ms, and
+  normalized evidence matching from about 555 ms to 2.7 ms. Exact matching is
+  unchanged, and fuzzy matching is now bounded by edit distance rather than
+  canonicalization.
 
 ### Security
 

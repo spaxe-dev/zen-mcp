@@ -28,7 +28,7 @@ function defaultIsInteractive(): boolean {
   return Boolean(process.stdin.isTTY && process.stdout.isTTY);
 }
 
-async function defaultAsk(question: string): Promise<string> {
+async function defaultAsk(): Promise<string> {
   const rl = createInterface({
     input: process.stdin,
     output: process.stdout,

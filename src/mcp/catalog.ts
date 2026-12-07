@@ -242,10 +242,6 @@ export function toolsForSurface(surface: ToolSurface): ReadonlySet<string> {
   return SURFACE_SETS[surface] ?? SURFACE_SETS.research;
 }
 
-export function surfaceOf(name: string): readonly ToolSurface[] {
-  return TOOL_META[name]?.surfaces ?? [];
-}
-
 /** First paragraph, trimmed at a word boundary for search results. */
 export function summaryOf(name: string, maxChars = 220): string {
   const text = TOOL_DESCRIPTIONS[name] ?? "";

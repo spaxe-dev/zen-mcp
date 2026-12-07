@@ -25,7 +25,6 @@ import {
   siteDecision,
   type CapabilityId,
   type CreatePolicyOptions,
-  type PolicyMode,
   type PolicySnapshot,
 } from "../../src/shared/policy.js";
 import { BRIDGE_METHODS } from "../../src/shared/protocol.js";

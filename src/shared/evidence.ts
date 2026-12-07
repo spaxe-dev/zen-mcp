@@ -52,17 +52,137 @@ export interface EvidenceMatchOptions {
   maxCandidates?: number;
 }
 
-interface CanonicalText {
+/**
+ * A run of canonical text that shares one mapping rule. ASCII text uses
+ * `linear` runs, where unit i maps to raw `rawStart + i`; that keeps the hot
+ * path free of three parallel per-character arrays. Non-ASCII characters use
+ * fixed runs because the original code maps every unit they expand into back
+ * to the same raw span.
+ */
+interface CanonicalSegment {
+  /** Index in `text` where this segment starts. */
+  start: number;
   text: string;
-  /** For each canonical UTF-16 unit, the raw start offset it came from. */
-  starts: number[];
-  /** For each canonical UTF-16 unit, the raw end offset it came from. */
-  ends: number[];
+  rawStart: number;
+  rawEnd: number;
+  fold: number;
+  linear: boolean;
+}
+
+class CanonicalText {
+  readonly text: string;
+  private readonly segments: CanonicalSegment[] | null;
+  private readonly direct: {
+    starts: number[];
+    ends: number[];
+    folds: number[];
+  } | null;
+  /** When true, every canonical space has fold 1 and every other unit 0. */
+  private readonly spaceFolds: boolean;
+  private materialized: {
+    starts: number[];
+    ends: number[];
+    folds: number[];
+  } | null = null;
+
+  constructor(
+    text: string,
+    segments: CanonicalSegment[] | null,
+    direct: { starts: number[]; ends: number[]; folds: number[] } | null = null,
+    spaceFolds = false
+  ) {
+    this.text = text;
+    this.segments = segments;
+    this.direct = direct;
+    this.spaceFolds = spaceFolds;
+  }
+
   /**
-   * 0 = only case changed, 1 = punctuation or whitespace changed,
-   * 2 = diacritics or compatibility characters were folded.
+   * The per-character mapping is materialized only when a caller asks for it.
+   * Matching uses `rawStartAt`/`rawEndAt`/`foldAt` instead, so a multi-megabyte
+   * page never pays for three arrays.
    */
-  folds: number[];
+  get starts(): number[] {
+    return this.arrays().starts;
+  }
+
+  get ends(): number[] {
+    return this.arrays().ends;
+  }
+
+  get folds(): number[] {
+    return this.arrays().folds;
+  }
+
+  rawStartAt(index: number): number | undefined {
+    if (!this.segments) return this.direct?.starts[index];
+    const segment = this.segmentAt(index);
+    if (!segment) return undefined;
+    return segment.linear
+      ? segment.rawStart + (index - segment.start)
+      : segment.rawStart;
+  }
+
+  rawEndAt(index: number): number | undefined {
+    if (!this.segments) return this.direct?.ends[index];
+    const segment = this.segmentAt(index);
+    if (!segment) return undefined;
+    return segment.linear
+      ? segment.rawStart + (index - segment.start) + 1
+      : segment.rawEnd;
+  }
+
+  foldAt(index: number): number {
+    if (index < 0 || index >= this.text.length) return 0;
+    if (this.spaceFolds) return this.text.charCodeAt(index) === 0x20 ? 1 : 0;
+    if (!this.segments) return this.direct?.folds[index] ?? 0;
+    return this.segmentAt(index)?.fold ?? 0;
+  }
+
+  private segmentAt(index: number): CanonicalSegment | undefined {
+    if (!this.segments || index < 0 || index >= this.text.length) {
+      return undefined;
+    }
+    let low = 0;
+    let high = this.segments.length - 1;
+    while (low <= high) {
+      const middle = (low + high) >> 1;
+      const segment = this.segments[middle];
+      if (index < segment.start) high = middle - 1;
+      else if (index >= segment.start + segment.text.length) low = middle + 1;
+      else return segment;
+    }
+    return undefined;
+  }
+
+  private arrays(): { starts: number[]; ends: number[]; folds: number[] } {
+    if (this.materialized) return this.materialized;
+    if (this.direct) {
+      this.materialized = this.direct;
+      return this.direct;
+    }
+    const starts = new Array<number>(this.text.length);
+    const ends = new Array<number>(this.text.length);
+    const folds = new Array<number>(this.text.length);
+    for (const segment of this.segments ?? []) {
+      for (let offset = 0; offset < segment.text.length; offset += 1) {
+        const index = segment.start + offset;
+        starts[index] = segment.linear
+          ? segment.rawStart + offset
+          : segment.rawStart;
+        ends[index] = segment.linear
+          ? segment.rawStart + offset + 1
+          : segment.rawEnd;
+        folds[index] = this.spaceFolds
+          ? this.text.charCodeAt(index) === 0x20
+            ? 1
+            : 0
+          : segment.fold;
+      }
+    }
+    this.materialized = { starts, ends, folds };
+    return this.materialized;
+  }
 }
 
 interface Token {
@@ -196,6 +316,19 @@ const INVISIBLE = /^[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]$/u;
 const WHITESPACE = /^\s$/u;
 const MARK = /^\p{M}$/u;
 const TOKEN_PATTERN = /[\p{L}\p{N}]+/gu;
+const ASCII_ONLY = /^[\x00-\x7f]*$/;
+/** ASCII text whose canonical form keeps every raw offset (single whitespace). */
+const IDENTITY_ASCII = /^[\x09-\x0d\x20-\x7e]*$/;
+const WHITESPACE_RUN = /[ \t\n\r\f\v]{2,}/;
+/** Standalone marks need the slow path because they attach to a prior unit. */
+const COMBINING_MARK = /\p{M}/u;
+/**
+ * Non-ASCII canonical forms are deterministic, and real pages repeat the same
+ * accented letters and punctuation. Cache a bounded set so a page with many
+ * repeated characters does not re-run NFKC/NFD per occurrence.
+ */
+const FOLD_CACHE_MAX = 4_096;
+const FOLD_CACHE = new Map<string, { text: string; fold: number }>();
 
 /** Decodes the common HTML entities an agent may copy out of page source. */
 export function decodeHtmlEntities(input: string): string {
@@ -232,6 +365,196 @@ export function decodeHtmlEntities(input: string): string {
  * Devanagari matras, Arabic and Hebrew points).
  */
 export function canonicalizeEvidenceText(input: string): CanonicalText {
+  const text = String(input ?? "");
+  const isWhitespace = (code: number): boolean =>
+    code === 0x20 || (code >= 0x09 && code <= 0x0d);
+  let start = 0;
+  let end = text.length;
+  while (start < end && isWhitespace(text.charCodeAt(start))) start += 1;
+  while (end > start && isWhitespace(text.charCodeAt(end - 1))) end -= 1;
+  const core = start === 0 && end === text.length ? text : text.slice(start, end);
+
+  if (IDENTITY_ASCII.test(core) && !WHITESPACE_RUN.test(core)) {
+    const canonical = core.replace(/[\t\n\r\f\v]/g, " ").toLowerCase();
+    return new CanonicalText(
+      canonical,
+      canonical
+        ? [
+            {
+              start: 0,
+              text: canonical,
+              rawStart: start,
+              rawEnd: end,
+              fold: 0,
+              linear: true,
+            },
+          ]
+        : [],
+      null,
+      true
+    );
+  }
+  if (!ASCII_ONLY.test(text) && COMBINING_MARK.test(text)) {
+    return canonicalizeSlow(text);
+  }
+  return canonicalizeFast(text);
+}
+
+/**
+ * Fast path: ASCII runs are lowercased in bulk and kept as linear segments;
+ * non-ASCII characters keep the exact per-character rules from the slow path.
+ * The result is identical, but no per-character array or string concatenation
+ * happens for the ASCII bulk of a page.
+ */
+function canonicalizeFast(input: string): CanonicalText {
+  const segments: CanonicalSegment[] = [];
+  const parts: string[] = [];
+  let canonicalLength = 0;
+  let lastWasSpace = false;
+
+  const append = (
+    value: string,
+    rawStart: number,
+    rawEnd: number,
+    fold: number,
+    linear: boolean
+  ): void => {
+    if (!value) return;
+    segments.push({
+      start: canonicalLength,
+      text: value,
+      rawStart,
+      rawEnd,
+      fold,
+      linear,
+    });
+    parts.push(value);
+    canonicalLength += value.length;
+    lastWasSpace = value.charCodeAt(value.length - 1) === 0x20;
+  };
+
+  // Native scanning finds the non-printable/non-ASCII runs; the gaps are
+  // lowercased in bulk. This keeps per-character JavaScript work proportional
+  // to the unusual characters on a page, not to its total length.
+  const special = /[\x00-\x20\x7f-\u{10ffff}]+/gu;
+  let rawIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = special.exec(input)) !== null) {
+    if (match.index > rawIndex) {
+      append(
+        input.slice(rawIndex, match.index).toLowerCase(),
+        rawIndex,
+        match.index,
+        0,
+        true
+      );
+    }
+    rawIndex = match.index + match[0].length;
+    let cursor = match.index;
+    while (cursor < rawIndex) {
+      const code = input.charCodeAt(cursor);
+      if (code < 0x80) {
+        if (code === 0x20 || (code >= 0x09 && code <= 0x0d)) {
+          if (canonicalLength > 0 && !lastWasSpace) {
+            append(" ", cursor, cursor + 1, 1, false);
+          }
+          cursor += 1;
+          continue;
+        }
+        if (code < 0x20 || code === 0x7f) {
+          cursor += 1;
+          continue;
+        }
+        append(input.slice(cursor, cursor + 1), cursor, cursor + 1, 0, true);
+        cursor += 1;
+        continue;
+      }
+
+      const codePoint = input.codePointAt(cursor);
+      if (codePoint === undefined) break;
+      const character = String.fromCodePoint(codePoint);
+      const rawStart = cursor;
+      const rawEnd = cursor + character.length;
+      cursor = rawEnd;
+
+      if (INVISIBLE.test(character)) continue;
+      if (WHITESPACE.test(character)) {
+        if (canonicalLength > 0 && !lastWasSpace) {
+          append(" ", rawStart, rawEnd, 1, false);
+        }
+        continue;
+      }
+      if (codePoint < 0x20 || (codePoint >= 0x7f && codePoint <= 0x9f)) {
+        continue;
+      }
+
+      const mapped = CHARACTER_MAP[character];
+      if (mapped !== undefined) {
+        if (mapped) append(mapped, rawStart, rawEnd, 1, false);
+        continue;
+      }
+
+      const cached = FOLD_CACHE.get(character);
+      if (cached) {
+        if (cached.text) append(cached.text, rawStart, rawEnd, cached.fold, false);
+        continue;
+      }
+
+      const compatibility = character.normalize("NFKC");
+      const lowered = compatibility.toLowerCase();
+      let fold = compatibility === character ? 0 : 2;
+      let folded = "";
+      let base = "";
+      for (const unit of lowered.normalize("NFD")) {
+        if (MARK.test(unit)) {
+          if (/^[a-z]$/.test(base)) {
+            fold = 2;
+          } else {
+            folded += unit;
+          }
+          continue;
+        }
+        folded += unit;
+        base = unit;
+      }
+      folded = folded.normalize("NFC");
+      if (FOLD_CACHE.size < FOLD_CACHE_MAX) {
+        FOLD_CACHE.set(character, { text: folded, fold });
+      }
+      if (folded) append(folded, rawStart, rawEnd, fold, false);
+    }
+  }
+  if (rawIndex < input.length) {
+    append(
+      input.slice(rawIndex).toLowerCase(),
+      rawIndex,
+      input.length,
+      0,
+      true
+    );
+  }
+
+  while (segments.length > 0) {
+    const last = segments[segments.length - 1];
+    const trimmed = last.text.replace(/ +$/u, "");
+    if (trimmed === last.text) break;
+    if (trimmed.length === 0) {
+      segments.pop();
+      parts.pop();
+      canonicalLength -= last.text.length;
+      continue;
+    }
+    const removed = last.text.length - trimmed.length;
+    last.text = trimmed;
+    parts[parts.length - 1] = trimmed;
+    canonicalLength -= removed;
+    break;
+  }
+
+  return new CanonicalText(parts.join(""), segments);
+}
+
+function canonicalizeSlow(input: string): CanonicalText {
   const out: string[] = [];
   const starts: number[] = [];
   const ends: number[] = [];
@@ -310,7 +633,7 @@ export function canonicalizeEvidenceText(input: string): CanonicalText {
     folds.pop();
   }
 
-  return { text: out.join(""), starts, ends, folds };
+  return new CanonicalText(out.join(""), null, { starts, ends, folds });
 }
 
 function isDisallowedControl(value: number): boolean {
@@ -438,8 +761,8 @@ function normalizedCandidates(
   const seen = new Map<string, CandidateSpan>();
   for (const canonicalStart of found.starts) {
     const canonicalEnd = canonicalStart + quoteLength;
-    const start = canonical.starts[canonicalStart];
-    const end = canonical.ends[canonicalEnd - 1];
+    const start = canonical.rawStartAt(canonicalStart);
+    const end = canonical.rawEndAt(canonicalEnd - 1);
     if (
       start === undefined ||
       end === undefined ||
@@ -466,7 +789,7 @@ function maxFold(
 ): number {
   let fold = 0;
   for (let index = start; index < end; index += 1) {
-    fold = Math.max(fold, canonical.folds[index] ?? 0);
+    fold = Math.max(fold, canonical.foldAt(index));
   }
   return fold;
 }
@@ -643,8 +966,8 @@ function fuzzyOutcome(
     if (!criticalTokensMatch(quoteProfile, windowTokens)) continue;
     const similarity = similarityOf(windowText, quoteCanonical.text);
     if (similarity < MIN_FUZZY_SIMILARITY) continue;
-    const start = canonical.starts[window.start];
-    const end = canonical.ends[window.end - 1];
+    const start = canonical.rawStartAt(window.start);
+    const end = canonical.rawEndAt(window.end - 1);
     if (start === undefined || end === undefined || end <= start) continue;
     candidates.push(
       candidateFor(page, start, end, "fuzzy", round(similarity))
