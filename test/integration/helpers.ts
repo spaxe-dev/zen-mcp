@@ -74,7 +74,7 @@ export async function startPageServer(
   html: string | (() => string),
   delayMs = 0
 ): Promise<PageServer> {
-  const server = createServer((req, res) => {
+  const server = createServer((_req, res) => {
     const send = (): void => {
       res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       res.end(typeof html === "function" ? html() : html);

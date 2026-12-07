@@ -545,26 +545,6 @@ export class MarionetteClient {
     return wrapped;
   }
 
-  async #withTimeout<T>(
-    name: string,
-    promise: Promise<T>,
-    timeoutMs: number
-  ): Promise<T> {
-    if (timeoutMs <= 0) return promise;
-    let timer: NodeJS.Timeout | undefined;
-    const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        reject(new MarionetteError(`${name} timed out after ${timeoutMs}ms`));
-      }, timeoutMs);
-      timer.unref?.();
-    });
-    try {
-      return await Promise.race([promise, timeout]);
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
   /**
    * Runs a script body in browser chrome. Chrome scripts can reach Zen's
    * internals (`gZenWorkspaces`, `gBrowser`, ...) and must return values that
