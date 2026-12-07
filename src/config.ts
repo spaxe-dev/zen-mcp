@@ -5,6 +5,7 @@ import {
   atomicWritePrivate,
   readFileTextBounded,
 } from "./utils/safe-file.js";
+import { normalizeDomainEntry } from "./shared/url-policy.js";
 import type { ToolSurface } from "./mcp/catalog.js";
 
 const MAX_CONFIG_BYTES = 1024 * 1024;
@@ -182,9 +183,7 @@ export function loadConfig(): ZenMcpConfig {
       envReadOnly !== undefined
         ? envBoolean("ZEN_MCP_READ_ONLY", envReadOnly)
         : fileReadOnly,
-    allowedDomains: domains.map((domain) =>
-      domain.replace(/^\*?\./, "").toLowerCase()
-    ),
+    allowedDomains: domains.map((domain) => normalizeDomainEntry(domain)),
     auditLog:
       envAuditLog !== undefined
         ? envBoolean("ZEN_MCP_AUDIT_LOG", envAuditLog)
