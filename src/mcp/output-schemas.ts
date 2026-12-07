@@ -124,16 +124,29 @@ const workflowStepOutputSchema = z.looseObject({
   resultReference: workflowResultReferenceSchema.nullable(),
   failureCode: z.string().nullable(),
   resolution: z.enum(["observed_completed", "observed_not_applied", "operator_reviewed"]).nullable(),
+  maxRetries: z.number().optional(),
+  attempts: z.number().optional(),
+  outputs: z.record(z.string(), z.unknown()).nullable().optional(),
   startedAt: z.string().nullable(),
   completedAt: z.string().nullable(),
 });
+const workflowStatusSchema = z.enum([
+  "planned",
+  "in_progress",
+  "recovery_required",
+  "partial",
+  "cancelled",
+  "completed",
+  "paused",
+  "blocked",
+]);
 const workflowRecordSchema = z.looseObject({
   id: z.string(),
   revision: z.number(),
   name: z.string(),
   objective: z.string(),
   checkpointState: z.enum(["active", "cancelled"]),
-  status: z.enum(["planned", "in_progress", "recovery_required", "partial", "cancelled", "completed"]),
+  status: workflowStatusSchema,
   statusProvenance: z.literal("agent_reported"),
   recoveryRequired: z.boolean(),
   interruptedStepIds: z.array(z.string()),
@@ -150,11 +163,13 @@ const workflowSummarySchema = z.looseObject({
   revision: z.number(),
   name: z.string(),
   objective: z.string(),
-  status: z.enum(["planned", "in_progress", "recovery_required", "partial", "cancelled", "completed"]),
+  status: workflowStatusSchema,
   updatedAt: z.string(),
   completedSteps: z.number(),
   totalSteps: z.number(),
   recoveryRequired: z.boolean(),
+  runOutcome: z.string().nullable().optional(),
+  stopReason: z.string().nullable().optional(),
 });
 
 const semanticRegionSchema = z.looseObject({
@@ -1306,6 +1321,8 @@ export const TOOL_OUTPUT_SCHEMAS = {
     claimCount: z.number(),
     verifiedQuotes: z.number(),
     unverifiedQuotes: z.number(),
+    openedTabs: z.number(),
+    reusedTabs: z.number(),
     verification: z.array(z.looseObject({
       claimId: z.string(),
       sourceId: z.string(),
@@ -1329,6 +1346,51 @@ export const TOOL_OUTPUT_SCHEMAS = {
   },
   zen_workflow_save: {
     workflow: workflowRecordSchema,
+  },
+  zen_workflow_run: {
+    action: z.enum(["run", "cancel"]),
+    workflowId: z.string(),
+    cancelled: z.boolean().optional(),
+    running: z.boolean().optional(),
+    revision: z.number().optional(),
+    outcome: z
+      .enum([
+        "completed",
+        "partial",
+        "failed",
+        "cancelled",
+        "timed_out",
+        "paused",
+        "blocked",
+      ])
+      .optional(),
+    stopReason: z.string().nullable().optional(),
+    steps: z
+      .array(
+        z.looseObject({
+          id: z.string(),
+          tool: z.string(),
+          status: workflowStepOutputSchema.shape.status,
+          statusProvenance: workflowStepOutputSchema.shape.statusProvenance,
+          executed: z.boolean(),
+          attempts: z.number(),
+          failureCode: z.string().nullable(),
+        })
+      )
+      .optional(),
+    usage: z
+      .looseObject({
+        stepsExecuted: z.number(),
+        stepsCompleted: z.number(),
+        stepsUnknown: z.number(),
+        retriesUsed: z.number(),
+        durationMs: z.number(),
+        tabsCreated: z.number(),
+        sourcesCollected: z.number(),
+      })
+      .optional(),
+    limits: z.record(z.string(), z.number()).optional(),
+    workflow: workflowSummarySchema.optional(),
   },
 
   /* Space templates */

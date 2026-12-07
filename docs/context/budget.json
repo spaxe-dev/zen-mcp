@@ -31,12 +31,12 @@
       "definitionCharsMax": 45000
     },
     "core": {
-      "toolCount": 42,
-      "definitionCharsMax": 83000
+      "toolCount": 43,
+      "definitionCharsMax": 92000
     },
     "full": {
-      "toolCount": 60,
-      "definitionCharsMax": 103000
+      "toolCount": 61,
+      "definitionCharsMax": 112000
     }
   }
 }

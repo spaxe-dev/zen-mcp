@@ -322,7 +322,7 @@ const CAPABILITY_DEFINITIONS: Record<
   },
   "workflow.write": {
     minMode: "permissive",
-    tools: ["zen_workflow_save"],
+    tools: ["zen_workflow_save", "zen_workflow_run"],
     ops: [],
   },
   "template.read": {

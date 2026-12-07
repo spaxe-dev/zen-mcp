@@ -77,6 +77,7 @@ const EXPECTED_TOOLS = [
   "zen_watch_add",
   "zen_watch_list",
   "zen_watch_remove",
+  "zen_workflow_run",
   "zen_workflow_save",
   "zen_workflows",
 ];
@@ -1981,6 +1982,321 @@ describe(
         expectedRevision: revised.revision,
       });
       assert.equal(deleted.deleted, true);
+    });
+
+    it("executes a research workflow, cancels an in-flight read and resumes without duplicating tabs", async () => {
+      const slowPage = await startPageServer(
+        "<!doctype html><html><head><title>Slow Workflow Page</title></head>" +
+          "<body><p>slow workflow page</p></body></html>",
+        4_000
+      );
+      const workflowName = `Workflow execution ${process.pid}-${Date.now()}`;
+      let workflowSpaceId = "";
+      try {
+        const created = await call("zen_workflow_save", {
+          workflow: {
+            name: workflowName,
+            objective:
+              "Open two sources, read them, save a research project and read it back.",
+            checkpointState: "active",
+            steps: [
+              { id: "space", tool: "zen_space_create", dependsOn: [], status: "pending" },
+              { id: "open", tool: "zen_tabs_open", dependsOn: ["space"], status: "pending" },
+              {
+                id: "read",
+                tool: "zen_read_pages",
+                dependsOn: ["open"],
+                status: "pending",
+                maxRetries: 1,
+              },
+              {
+                id: "research",
+                tool: "zen_research_save",
+                dependsOn: ["read"],
+                status: "pending",
+              },
+              {
+                id: "readback",
+                tool: "zen_research_projects",
+                dependsOn: ["research"],
+                status: "pending",
+              },
+            ],
+          },
+        });
+        const workflow = created.workflow;
+        const inputs = {
+          space: {
+            name: `Workflow Space ${process.pid}-${Date.now()}`,
+            icon: "🧪",
+          },
+          open: {
+            space: { $ref: "space:spaceId" },
+            urls: [page.url, slowPage.url],
+          },
+          read: { tabIds: { $ref: "open:tabIds" } },
+          research: {
+            project: {
+              name: `Workflow Research ${process.pid}-${Date.now()}`,
+              question: "What sentence appears on the fixture page?",
+              spaceId: { $ref: "space:spaceId" },
+              spaceName: { $ref: "space:spaceName" },
+              status: "complete",
+              sources: [
+                {
+                  url: page.url,
+                  title: "Workflow fixture",
+                  sourceType: "primary",
+                  quality: "unknown",
+                  relevance: "high",
+                  relevanceRationale:
+                    "The fixture page contains the test statement.",
+                },
+              ],
+              claims: [
+                {
+                  id: "workflow-claim",
+                  text: EVIDENCE_QUOTE,
+                  kind: "source_reported",
+                  evidence: [{ sourceUrl: page.url, quote: EVIDENCE_QUOTE }],
+                },
+              ],
+              relationships: [],
+            },
+          },
+          readback: {
+            action: "get",
+            projectId: { $ref: "research:projectId" },
+          },
+        };
+
+        let signalRead: () => void = () => {};
+        const readStarted = new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("the read step did not start")),
+            30_000
+          );
+          signalRead = () => {
+            clearTimeout(timer);
+            resolve();
+          };
+        });
+        const progress: any[] = [];
+        const callWithProgress = async (
+          name: string,
+          args: Record<string, unknown>,
+          onprogress: (params: any) => void
+        ): Promise<any> => {
+          const result = await client!.callTool(
+            { name, arguments: args },
+            undefined,
+            { timeout: 120_000, onprogress }
+          );
+          const text =
+            (result as any).content?.find((part: any) => part.type === "text")
+              ?.text ?? "";
+          if (result.isError) throw new Error(`${name} failed: ${text}`);
+          return JSON.parse(text);
+        };
+        const running = callWithProgress(
+          "zen_workflow_run",
+          {
+            action: "run",
+            workflowId: workflow.id,
+            expectedRevision: workflow.revision,
+            inputs,
+          },
+          (params) => {
+            progress.push(params);
+            if (
+              typeof params.message === "string" &&
+              params.message.includes("running zen_read_pages")
+            ) {
+              signalRead();
+            }
+          }
+        );
+
+        await readStarted;
+        const cancel = await call("zen_workflow_run", {
+          action: "cancel",
+          workflowId: workflow.id,
+        });
+        assert.equal(cancel.cancelled, true);
+        const runResult = await running;
+        assert.equal(runResult.outcome, "cancelled");
+        assert.ok(progress.length > 0, "the run emitted progress");
+
+        const cancelled = await call("zen_workflows", {
+          action: "get",
+          workflowId: workflow.id,
+        });
+        assert.equal(cancelled.workflow.checkpointState, "cancelled");
+        assert.equal(cancelled.workflow.recoveryRequired, true);
+        const byId = (id: string) =>
+          cancelled.workflow.steps.find((step: any) => step.id === id);
+        assert.equal(byId("space").status, "completed");
+        assert.equal(byId("open").status, "completed");
+        assert.equal(byId("read").status, "unknown");
+        workflowSpaceId = byId("space").outputs.spaceId;
+        const openedTabIds = byId("open").outputs.tabIds;
+        const tabsBefore = await call("zen_tabs_list", {
+          space: workflowSpaceId,
+        });
+        assert.equal(tabsBefore.tabs.length, 2);
+
+        // A read is non-mutating, so its interrupted attempt can be resolved
+        // as a proven non-application and retried once.
+        const resolvedSteps = cancelled.workflow.steps.map((step: any) => ({
+          id: step.id,
+          tool: step.tool,
+          dependsOn: step.dependsOn,
+          status: step.id === "read" ? "pending" : step.status,
+          ...(step.id === "read"
+            ? { resolution: "observed_not_applied" }
+            : step.resolution
+              ? { resolution: step.resolution }
+              : {}),
+          ...(step.resultReference
+            ? { resultReference: step.resultReference }
+            : {}),
+          ...(step.failureCode ? { failureCode: step.failureCode } : {}),
+          ...(step.outputs ? { outputs: step.outputs } : {}),
+          maxRetries: step.maxRetries,
+          attempts: step.attempts,
+        }));
+        const resumed = await call("zen_workflow_save", {
+          workflow: {
+            workflowId: cancelled.workflow.id,
+            expectedRevision: cancelled.workflow.revision,
+            name: cancelled.workflow.name,
+            objective: cancelled.workflow.objective,
+            checkpointState: "active",
+            limits: cancelled.workflow.limits,
+            steps: resolvedSteps,
+          },
+        });
+        let second = await call("zen_workflow_run", {
+          action: "run",
+          workflowId: resumed.workflow.id,
+          expectedRevision: resumed.workflow.revision,
+          inputs,
+        });
+        if (second.outcome !== "completed") {
+          assert.equal(second.stopReason, "partial_result");
+          const partial = await call("zen_workflows", {
+            action: "get",
+            workflowId: workflow.id,
+          });
+          const partialRead = partial.workflow.steps.find(
+            (step: any) => step.id === "read"
+          );
+          assert.equal(partialRead.status, "unknown");
+          assert.ok(partialRead.outputs?.pagesFailed > 0, JSON.stringify(partialRead));
+          const reviewedSteps = partial.workflow.steps.map((step: any) => ({
+            id: step.id,
+            tool: step.tool,
+            dependsOn: step.dependsOn,
+            status: step.id === "read" ? "completed" : step.status,
+            ...(step.id === "read"
+              ? { resolution: "operator_reviewed", outputs: step.outputs }
+              : step.resolution
+                ? { resolution: step.resolution }
+                : {}),
+            ...(step.resultReference
+              ? { resultReference: step.resultReference }
+              : {}),
+            ...(step.failureCode ? { failureCode: step.failureCode } : {}),
+            ...(step.outputs ? { outputs: step.outputs } : {}),
+            maxRetries: step.maxRetries,
+            attempts: step.attempts,
+          }));
+          const reviewed = await call("zen_workflow_save", {
+            workflow: {
+              workflowId: partial.workflow.id,
+              expectedRevision: partial.workflow.revision,
+              name: partial.workflow.name,
+              objective: partial.workflow.objective,
+              checkpointState: "active",
+              limits: partial.workflow.limits,
+              steps: reviewedSteps,
+            },
+          });
+          second = await call("zen_workflow_run", {
+            action: "run",
+            workflowId: reviewed.workflow.id,
+            expectedRevision: reviewed.workflow.revision,
+            inputs,
+          });
+        }
+        assert.equal(second.outcome, "completed", JSON.stringify(second));
+
+        const final = await call("zen_workflows", {
+          action: "get",
+          workflowId: workflow.id,
+        });
+        const finalOpen = final.workflow.steps.find(
+          (step: any) => step.id === "open"
+        );
+        assert.deepEqual(finalOpen.outputs.tabIds, openedTabIds);
+        assert.equal(finalOpen.attempts, 1);
+        const tabsAfter = await call("zen_tabs_list", {
+          space: workflowSpaceId,
+        });
+        const stillOpen = tabsAfter.tabs.filter((tab: any) =>
+          openedTabIds.includes(tab.id)
+        );
+        assert.equal(stillOpen.length, 2, "the open step did not duplicate tabs");
+        const research = final.workflow.steps.find(
+          (step: any) => step.id === "research"
+        );
+        assert.equal(research.status, "completed");
+        assert.ok(research.outputs.verifiedQuotes >= 1);
+        const readback = final.workflow.steps.find(
+          (step: any) => step.id === "readback"
+        );
+        assert.equal(readback.status, "completed");
+        assert.equal(readback.outputs.sourceCount, 1);
+        assert.equal(readback.outputs.claimCount, 1);
+      } finally {
+        if (workflowSpaceId) {
+          await call("zen_space_delete", { space: workflowSpaceId }).catch(
+            () => undefined
+          );
+        }
+        await slowPage.close();
+      }
+    });
+
+    it("rejects source-budget overflow before opening any tabs", async () => {
+      const before = await call("zen_tabs_list", {});
+      const workflow = await call("zen_workflow_save", {
+        workflow: {
+          name: `Workflow source cap ${process.pid}-${Date.now()}`,
+          objective: "Do not open a source when no source budget remains.",
+          checkpointState: "active",
+          limits: { maxSourcesCollected: 1 },
+          steps: [
+            { id: "open", tool: "zen_tabs_open", dependsOn: [], status: "pending" },
+          ],
+        },
+      });
+      const result = await call("zen_workflow_run", {
+        action: "run",
+        workflowId: workflow.workflow.id,
+        expectedRevision: workflow.workflow.revision,
+        inputs: { open: { urls: [page.url, page.url] } },
+      });
+      assert.equal(result.outcome, "blocked");
+      assert.equal(result.stopReason, "workflow_resource_limit");
+      assert.equal(result.steps[0].status, "pending");
+      assert.equal(result.steps[0].failureCode, "workflow_resource_limit");
+      assert.equal(result.usage.tabsCreated, 0);
+      const after = await call("zen_tabs_list", {});
+      assert.deepEqual(
+        after.tabs.map((tab: any) => tab.id),
+        before.tabs.map((tab: any) => tab.id)
+      );
     });
 
     it("watches a changing page and reports a watch event", async () => {

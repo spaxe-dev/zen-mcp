@@ -2,8 +2,9 @@
 
 Zen MCP ships an agent skill in [`skills/zen-mcp/`](../skills/zen-mcp/SKILL.md).
 It teaches an agent that already has the server connected how to use it well:
-background research, comparisons, evidence checks, tab triage, page monitoring,
-safe interaction, and cleanup.
+background research, persistent research projects, evidence checks, bounded
+workflow execution and recovery, tab triage, page monitoring, safe interaction,
+and cleanup.
 
 It is not the server manual and not the contributor guide. Server setup lives
 in the [README](../README.md); development rules live in `AGENTS.md`.
@@ -12,15 +13,15 @@ in the [README](../README.md); development rules live in `AGENTS.md`.
 
 | File | Purpose |
 | --- | --- |
-| `SKILL.md` | The operating manual: identity, mental model, first move, perception hierarchy, playbooks, evidence discipline, etiquette, safety, efficiency, and completion. About 1.9k tokens. |
+| `SKILL.md` | The operating manual: identity, mental model, first move, perception hierarchy, persistent research, workflows, recovery, playbooks, evidence discipline, etiquette, safety, efficiency, and completion. About 2k tokens. |
 | `references/workspace-management.md` | Spaces, folders, pins, essentials, split view, Glance, containers, sessions, templates. |
-| `references/research-workflow.md` | Single-page answers, multi-source research, comparisons, monitoring, PDFs, blocked pages. |
+| `references/research-workflow.md` | Single-page answers, multi-source research, the persistent research ledger, declarative workflows and resume, comparisons, monitoring, PDFs, blocked pages. |
 | `references/evidence-and-verification.md` | Claim states, verification parameters, outcome codes, batch limits, what matching cannot prove. |
 | `references/tab-management.md` | Tab ids, search, audit, grouping, closing policy, sessions, windows. |
 | `references/browser-interaction.md` | Interactive reads, ref lifecycle, click/type, effect signatures, waits, frames, forms. |
-| `references/safety-and-recovery.md` | Consent, Pause, Stop, read-only, allowlist, failure matrix, incident handling. |
+| `references/safety-and-recovery.md` | Consent, Pause, Stop, read-only, allowlist, failure matrix, workflow recovery, incident handling. |
 | `references/tool-selection.md` | Every tool by intent, with parameters, defaults, limits, and capabilities that do not exist. |
-| `evals/tasks.md` | Eight scenarios with pass criteria for evaluating an agent that follows the skill. |
+| `evals/tasks.md` | Nine scenarios with pass criteria for evaluating an agent that follows the skill. |
 
 The main file is deliberately small. References are loaded only when the agent
 needs the detail, which keeps the context cost low.

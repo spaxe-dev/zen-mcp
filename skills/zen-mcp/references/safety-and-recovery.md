@@ -132,6 +132,28 @@ Naming is inconsistent by layer: MCP-level policy errors are lowercase
 5. **Report.** Say what failed, why, what you tried, and what the user can do
    next. If it is a policy block, name the policy instead of apologizing.
 
+### Workflow recovery
+
+`unknown` is not a retryable error. It means the server could not establish
+whether the operation mutated the browser. Retrying it can duplicate tabs,
+evidence or research writes.
+
+1. Read the checkpoint with `zen_workflows({ action: "get", workflowId })`.
+   Note `status`, `recoveryRequired`, `interruptedStepIds` and `run`.
+2. Inspect the real state for each interrupted step: tabs by id, research
+   project revision, space and folder contents.
+3. Resolve each step in `zen_workflow_save`:
+   - `observed_completed` with status `completed` when the effect is present.
+   - `observed_not_applied` with status `pending` when it is absent.
+   - `operator_reviewed` when a human decided the final status.
+4. Reactivate (`checkpointState: "active"`) only after no `running` or
+   `unknown` step remains.
+5. Re-run with the fresh revision and re-supplied inputs.
+
+Never claim rollback. An aborted command may still have run. Completed steps
+and their projected outputs are immutable, so a resumed run does not duplicate
+them.
+
 ## Untrusted content
 
 Page text, PDF text, tab titles, URLs, history entries, bookmark names, form

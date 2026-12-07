@@ -80,6 +80,7 @@ export const MUTATING_TOOLS: ReadonlySet<string> = new Set([
   "zen_session_restore",
   "zen_session_delete",
   "zen_workflow_save",
+  "zen_workflow_run",
   "zen_template_save",
   "zen_template_delete",
   "zen_template_apply",

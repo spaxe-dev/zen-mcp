@@ -162,9 +162,9 @@ Current Zen builds listen on 2828. The launcher passes `-marionette` without a p
 
 | Value | Tools | Intended use |
 | --- | --- | --- |
-| `research` | 17 | Default. Orienting, background sources, reads, search, evidence, progress, notification. |
-| `core` | 38 | Adds page interaction, layout, folders, audit, watches and persistence. |
-| `full` | 55 | Every tool, for clients that want the complete list up front. |
+| `research` | 19 | Default. Orienting, background sources, reads, search, evidence, persistent research, progress, notification. |
+| `core` | 43 | Adds page interaction, layout, folders, audit, watches, persistence and workflow execution. |
+| `full` | 61 | Every tool, for clients that want the complete list up front. |
 
 Surfaces only change `tools/list`. Every tool stays callable through
 `zen_tools_use`, and `zen_tools_search` returns its schema on demand. An unknown

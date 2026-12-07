@@ -52,8 +52,26 @@ import { TemplateStore } from "../zen/templates.js";
 import {
   prepareWorkflowSave,
   WorkflowStore,
-  workflowSaveInputSchema,
+  workflowAgentSaveInputSchema,
 } from "../zen/workflows.js";
+import {
+  WorkflowExecutor,
+  cancelWorkflowRun,
+  isWorkflowRunning,
+  type WorkflowStepInvoker,
+  type WorkflowStepOutcome,
+} from "../zen/workflow-executor.js";
+import {
+  classifyWorkflowToolError,
+  projectWorkflowResult,
+  validateProjectedOutput,
+} from "../zen/workflow-projection.js";
+import { workflowLimitsInputSchema } from "../zen/workflow-limits.js";
+import {
+  attributeToolError,
+  toolErrorAttribution,
+  type ToolErrorExecution,
+} from "./tool-error-attribution.js";
 import { BRAND, SERVER_NAME, SERVER_VERSION } from "../shared/brand.js";
 import { errorMetadata } from "../shared/errors.js";
 import {
@@ -87,6 +105,61 @@ type HandlerContext = {
   signal: AbortSignal;
   report: ProgressReporter;
 };
+
+/** Extracts a tool error code and message from a guarded tool result. */
+function workflowToolError(
+  result: ToolResult
+): { code: string; message: string } | null {
+  if (result.isError !== true) return null;
+  const text = result.content?.[0]?.text;
+  if (typeof text !== "string" || text.length === 0) {
+    return { code: "tool_error", message: "The tool failed without a message." };
+  }
+  try {
+    const parsed = JSON.parse(text) as Record<string, unknown>;
+    return {
+      code: typeof parsed.code === "string" ? parsed.code : "tool_error",
+      message:
+        typeof parsed.message === "string"
+          ? parsed.message.slice(0, 500)
+          : "The tool failed.",
+    };
+  } catch {
+    return { code: "tool_error", message: text.slice(0, 500) };
+  }
+}
+
+/**
+ * Upper bound on the tabs a research save's Evidence Mode may open: each
+ * citation can open at most one tab and existing tabs are reused, so the
+ * citation count bounds the result without equalling it.
+ */
+function researchEvidenceCount(project: unknown): number {
+  if (project === null || typeof project !== "object" || Array.isArray(project)) {
+    return 0;
+  }
+  const claims = (project as Record<string, unknown>).claims;
+  if (!Array.isArray(claims)) return 0;
+  let total = 0;
+  for (const claim of claims) {
+    if (claim === null || typeof claim !== "object" || Array.isArray(claim)) continue;
+    const evidence = (claim as Record<string, unknown>).evidence;
+    if (Array.isArray(evidence)) total += evidence.length;
+  }
+  return total;
+}
+
+/** Reads the structured value of a guarded tool result. */
+function workflowToolValue(result: ToolResult): unknown {
+  if (result.structuredContent !== undefined) return result.structuredContent;
+  const text = result.content?.[0]?.text;
+  if (typeof text !== "string") return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * The field names are the whole contract; the tool descriptions list the
@@ -673,7 +746,7 @@ export function createZenMcpServer(
         )
       );
       logToolEvent("warning", tool, "cancelled", error.message);
-      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool));
+      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool), "rejected_before_execution");
     }
     if (runtime.paused && !PAUSED_ALLOWED.has(tool)) {
       const error = new BridgeRequestError(
@@ -700,7 +773,7 @@ export function createZenMcpServer(
         )
       );
       logToolEvent("warning", tool, "paused", error.message);
-      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool));
+      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool), "rejected_before_execution");
     }
     try {
       const extra = options.urls ? await options.urls() : [];
@@ -725,7 +798,7 @@ export function createZenMcpServer(
         )
       );
       logToolEvent("warning", tool, errorCode(error), describeError(error));
-      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool));
+      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool), "rejected_before_execution");
     }
 
     const auditStarted = guard.audit(
@@ -752,7 +825,7 @@ export function createZenMcpServer(
         "The audit log could not record this request, so browser work was not started."
       );
       logToolEvent("error", tool, error.code, error.message);
-      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool));
+      return errorResult(error, STRUCTURED_ERROR_TOOLS.has(tool), "rejected_before_execution");
     }
 
     let abandoned = false;
@@ -847,7 +920,7 @@ export function createZenMcpServer(
         code,
         describeError(failure)
       );
-      return errorResult(failure, STRUCTURED_ERROR_TOOLS.has(tool));
+      return errorResult(failure, STRUCTURED_ERROR_TOOLS.has(tool), "after_dispatch");
     }
   };
 
@@ -3213,6 +3286,8 @@ export function createZenMcpServer(
             claimCount: saved.project.claims.length,
             verifiedQuotes,
             unverifiedQuotes: saved.verification.length - verifiedQuotes,
+            openedTabs: batch?.openedTabs ?? 0,
+            reusedTabs: batch?.reusedTabs ?? 0,
             verification: saved.verification,
             verificationLimit:
               "Quote verification confirms that text matched the page; it does not establish that a claim is true or that the quote logically supports it.",
@@ -3286,7 +3361,7 @@ export function createZenMcpServer(
       title: "Create or checkpoint a workflow",
       description: TOOL_DESCRIPTIONS.zen_workflow_save,
       inputSchema: {
-        workflow: workflowSaveInputSchema.describe(
+        workflow: workflowAgentSaveInputSchema.describe(
           "Bounded full workflow checkpoint. Updates require the current workflowId and expectedRevision."
         ),
       },
@@ -3296,7 +3371,254 @@ export function createZenMcpServer(
       guarded(
         "zen_workflow_save",
         { workflow },
-        () => ({ workflow: workflows.save(prepareWorkflowSave(workflow)) }),
+        () => {
+          // The executor persists step transitions through the store directly.
+          // An agent edit that lands mid-run would either lose that write to an
+          // optimistic-revision conflict or leave a stale running step, so
+          // reject it while a local run owns this workflow.
+          if (workflow.workflowId && isWorkflowRunning(workflow.workflowId)) {
+            throw new Error(
+              "This workflow is running locally; wait for it to finish or cancel it before editing the checkpoint."
+            );
+          }
+          return { workflow: workflows.save(prepareWorkflowSave(workflow)) };
+        },
+        { extra }
+      )
+  );
+
+  server.registerTool(
+    "zen_workflow_run",
+    {
+      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_workflow_run,
+      title: "Run or cancel a workflow",
+      description: TOOL_DESCRIPTIONS.zen_workflow_run,
+      inputSchema: {
+        action: z
+          .enum(["run", "cancel"])
+          .describe("run executes pending steps; cancel requests a graceful stop."),
+        workflowId: z.string().uuid().describe("Workflow id from zen_workflows."),
+        expectedRevision: z
+          .number()
+          .int()
+          .min(1)
+          .optional()
+          .describe("Required for run: the revision read from zen_workflows."),
+        inputs: z
+          .record(
+            z.string().max(48),
+            z.record(z.string(), z.unknown())
+          )
+          .optional()
+          .describe(
+            "Per-step arguments keyed by step id. Supplied for this run only and never persisted."
+          ),
+        limits: workflowLimitsInputSchema
+          .omit({ maxCheckpointBytes: true })
+          .optional()
+          .describe(
+            "Optional run bounds; may tighten, never widen, the workflow's fixed limits. Checkpoint size is fixed when the workflow is created."
+          ),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        openWorldHint: true,
+      },
+    },
+    async ({ action, workflowId, expectedRevision, inputs, limits }, extra) =>
+      guarded(
+        "zen_workflow_run",
+        { action, workflowId, expectedRevision, inputs, limits },
+        async ({ signal, report }) => {
+          if (action === "cancel") {
+            const cancelled = cancelWorkflowRun(workflowId);
+            return {
+              action,
+              workflowId,
+              cancelled,
+              running: isWorkflowRunning(workflowId),
+            };
+          }
+          if (expectedRevision === undefined) {
+            throw new Error("expectedRevision is required for action=run.");
+          }
+          const current = workflows.get(workflowId);
+          if (!current) throw new Error("The requested workflow was not found.");
+          if (current.revision !== expectedRevision) {
+            throw new Error(
+              "Workflow revision changed; read the latest checkpoint before running it."
+            );
+          }
+          let progressTick = 0;
+          const invoke: WorkflowStepInvoker = async ({
+            step,
+            signal,
+            inputs: stepInputs,
+            remaining,
+          }): Promise<WorkflowStepOutcome> => {
+            const entry = entryFor(step.tool);
+            if (!entry) {
+              return {
+                status: "not_applied",
+                failureCode: "unsupported_workflow_tool",
+                stop: true,
+              };
+            }
+            let parsed: Record<string, unknown>;
+            try {
+              parsed = await internals.validateToolInput(
+                entry,
+                stepInputs,
+                step.tool
+              );
+            } catch {
+              return {
+                status: "not_applied",
+                failureCode: "invalid_args",
+                stop: true,
+              };
+            }
+            const requestedUrls =
+              step.tool === "zen_tabs_open" && Array.isArray(parsed.urls)
+                ? parsed.urls.length
+                : 0;
+            const requestedCitations =
+              step.tool === "zen_show_evidence_batch" && Array.isArray(parsed.citations)
+                ? parsed.citations.length
+                : 0;
+            const requestedSources =
+              step.tool === "zen_research_save" &&
+              parsed.project !== null &&
+              typeof parsed.project === "object" &&
+              Array.isArray((parsed.project as Record<string, unknown>).sources)
+                ? ((parsed.project as Record<string, unknown>).sources as unknown[]).length
+                : 0;
+            // Evidence Mode inside a research save can open source tabs too.
+            // The citation count is a proven upper bound (one tab per citation,
+            // reuse only lowers it); the observed `openedTabs` is what usage
+            // later records.
+            const requestedEvidence =
+              step.tool === "zen_research_save"
+                ? researchEvidenceCount(parsed.project)
+                : 0;
+            // Each tool spends only its own resources: opening tabs spends both
+            // tabs and their sources, an evidence batch spends tabs, and a
+            // research save spends sources plus any Evidence Mode tabs. Check
+            // exactly those, so an exhausted tab budget does not block a
+            // citation-free research save and vice versa.
+            let resourceExceeded = false;
+            if (step.tool === "zen_tabs_open") {
+              resourceExceeded =
+                requestedUrls > remaining.tabsCreated ||
+                requestedUrls > remaining.sourcesCollected;
+            } else if (step.tool === "zen_show_evidence_batch") {
+              resourceExceeded = requestedCitations > remaining.tabsCreated;
+            } else if (step.tool === "zen_research_save") {
+              resourceExceeded =
+                requestedSources > remaining.sourcesCollected ||
+                requestedEvidence > remaining.tabsCreated;
+            }
+            if (resourceExceeded) {
+              return {
+                status: "not_applied",
+                failureCode: "workflow_resource_limit",
+                stop: true,
+              };
+            }
+            let result: ToolResult;
+            try {
+              const stepExtra = {
+                ...extra,
+                signal,
+                _meta: undefined,
+              } as ToolExtra;
+              result = (await internals.executeToolHandler(
+                entry,
+                parsed,
+                stepExtra
+              )) as ToolResult;
+            } catch (error) {
+              return {
+                status: "unknown",
+                failureCode:
+                  typeof (error as { code?: unknown }).code === "string"
+                    ? (error as { code: string }).code
+                    : "invoker_error",
+              };
+            }
+            const failure = workflowToolError(result);
+            if (failure) {
+              const { notApplied, failureCode } = classifyWorkflowToolError(
+                toolErrorAttribution(result),
+                failure.code
+              );
+              return notApplied
+                ? {
+                    status: "not_applied",
+                    failureCode,
+                    stop: true,
+                  }
+                : { status: "unknown", failureCode };
+            }
+            try {
+              const projection = projectWorkflowResult(
+                step.tool,
+                parsed,
+                workflowToolValue(result)
+              );
+              if (projection.kind === "completed") {
+                if (projection.status === "partial") {
+                  return {
+                    status: "unknown",
+                    failureCode: "partial_result",
+                    outputs: validateProjectedOutput(step.tool, projection.outputs),
+                    ...(projection.usage ? { usage: projection.usage } : {}),
+                  };
+                }
+                return {
+                  status: "completed",
+                  outputs: validateProjectedOutput(step.tool, projection.outputs),
+                  ...(projection.resultReference
+                    ? { resultReference: projection.resultReference }
+                    : {}),
+                  ...(projection.usage ? { usage: projection.usage } : {}),
+                };
+              }
+              if (projection.kind === "not_applied") {
+                return {
+                  status: "not_applied",
+                  failureCode: projection.failureCode,
+                  ...(projection.retryable !== undefined
+                    ? { retryable: projection.retryable }
+                    : {}),
+                  ...(projection.stop !== undefined
+                    ? { stop: projection.stop }
+                    : {}),
+                  ...(projection.usage ? { usage: projection.usage } : {}),
+                };
+              }
+              return {
+                status: "unknown",
+                failureCode: projection.failureCode,
+                ...(projection.usage ? { usage: projection.usage } : {}),
+              };
+            } catch {
+              return { status: "unknown", failureCode: "projection_failed" };
+            }
+          };
+          const executor = new WorkflowExecutor({ store: workflows, invoke });
+          const result = await executor.run(workflowId, {
+            signal,
+            ...(inputs ? { inputs } : {}),
+            ...(limits ? { limits } : {}),
+            onProgress: (event) => {
+              progressTick += 1;
+              report.report(progressTick, event.total, event.message);
+            },
+          });
+          return { action, ...result };
+        },
         { extra }
       )
   );
@@ -4082,13 +4404,17 @@ function auditRecord(
   };
 }
 
-function errorResult(error: unknown, structured = false): ToolResult {
+function errorResult(
+  error: unknown,
+  structured = false,
+  execution?: ToolErrorExecution
+): ToolResult {
   const code = errorCode(error);
   const details =
     error instanceof BridgeRequestError && error.details
       ? error.details
       : undefined;
-  return {
+  const result: ToolResult = {
     content: [{ type: "text", text: describeError(error) }],
     ...(structured
       ? {
@@ -4104,6 +4430,8 @@ function errorResult(error: unknown, structured = false): ToolResult {
       : {}),
     isError: true,
   };
+  if (execution) attributeToolError(result, code, execution);
+  return result;
 }
 
 function errorCode(error: unknown): string {
