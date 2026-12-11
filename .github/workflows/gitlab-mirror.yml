@@ -1,0 +1,30 @@
+name: GitLab Mirror
+
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout all Git history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Push to GitLab
+        env:
+          GITLAB_TOKEN: ${{ secrets.GITLAB_TOKEN }}
+        run: |
+          git remote add gitlab \
+            "https://oauth2:${GITLAB_TOKEN}@gitlab.com/aaditahire25/zen-mcp.git"
+
+          git push --all --prune gitlab
+          git push --tags gitlab
