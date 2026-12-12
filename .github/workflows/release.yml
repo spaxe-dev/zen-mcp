@@ -27,6 +27,18 @@ jobs:
 
       - run: npm ci
 
+      # A tag is the release trigger, but the published version comes from
+      # package.json. Refuse a tag that names a different version so a typo
+      # cannot publish the wrong release under it.
+      - name: Verify tag matches the package version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "${{ github.ref_name }}" != "v$version" ]; then
+            echo "::error::Tag ${{ github.ref_name }} does not match package.json v$version."
+            exit 1
+          fi
+
       - run: npm run typecheck
 
       - run: npm run build
