@@ -55,6 +55,8 @@ jobs:
 
       - run: npm run context:check
 
+      - run: npm run check:skill
+
       - run: npm test
 
       - name: Upload build

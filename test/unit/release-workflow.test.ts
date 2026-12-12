@@ -30,4 +30,12 @@ describe("release workflow", () => {
     const before = workflow.slice(0, publish);
     assert.match(before, /if: startsWith\(github\.ref, 'refs\/tags\/'\)/);
   });
+
+  it("runs the context and skill checks before packing", () => {
+    const pack = workflow.indexOf("Pack tarball and checksums");
+    assert.ok(pack >= 0);
+    const before = workflow.slice(0, pack);
+    assert.match(before, /run: npm run context:check/);
+    assert.match(before, /run: npm run check:skill/);
+  });
 });
