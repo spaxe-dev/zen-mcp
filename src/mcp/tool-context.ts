@@ -1,5 +1,9 @@
 import type { ToolExtra, ProgressReporter } from "./progress.js";
 import type { ZenRuntime } from "../zen/runtime.js";
+import type { ZenMcpConfig } from "../config.js";
+
+/** Upper bound on tab ids accepted by one organisation tool call. */
+export const MAX_TAB_IDS_PER_CALL = 100;
 
 export type ToolResult = {
   content: Array<{ type: "text"; text: string }>;
@@ -30,4 +34,5 @@ export type GuardedTool = (
 export type ToolDeps = {
   runtime: ZenRuntime;
   guarded: GuardedTool;
+  config: ZenMcpConfig;
 };

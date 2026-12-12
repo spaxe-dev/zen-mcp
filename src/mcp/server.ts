@@ -33,6 +33,10 @@ import {
 } from "./sdk-adapter.js";
 import { registerPageReadingTools } from "./tools/page-reading.js";
 import { registerEvidenceTools } from "./tools/evidence.js";
+import { registerHistoryTools } from "./tools/history.js";
+import { registerConversationTools } from "./tools/conversation.js";
+import { registerFolderTools } from "./tools/folders.js";
+import { MAX_TAB_IDS_PER_CALL, type ToolDeps } from "./tool-context.js";
 import {
   ALL_TOOL_NAMES,
   searchCatalog,
@@ -266,8 +270,6 @@ function raceWithAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
     );
   });
 }
-
-const MAX_TAB_IDS_PER_CALL = 100;
 
 export function serverInstructions(surface: ToolSurface): string {
   return [
@@ -821,6 +823,8 @@ export function createZenMcpServer(
     }
   };
 
+  const toolDeps: ToolDeps = { runtime, guarded, config };
+
   /* ------------------------------------------------------------------ *
    * Browser and launch
    * ------------------------------------------------------------------ */
@@ -1351,198 +1355,13 @@ export function createZenMcpServer(
       )
   );
 
-  /* ------------------------------------------------------------------ *
-   * Folders
-   * ------------------------------------------------------------------ */
+  registerFolderTools(server, toolDeps);
 
-  server.registerTool(
-    "zen_folders_list",
-    {
-      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_folders_list,
-      title: "List Zen folders",
-      description:
-        TOOL_DESCRIPTIONS.zen_folders_list,
-      inputSchema: {},
-      annotations: { readOnlyHint: false },
-    },
-    (_args, extra) =>
-      guarded(
-        "zen_folders_list",
-        {},
-        async () => {
-          await runtime.connect();
-          return runtime.hub.listFolders();
-        },
-        { extra }
-      )
-  );
+  registerHistoryTools(server, toolDeps);
 
-  server.registerTool(
-    "zen_folder_create",
-    {
-      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_folder_create,
-      title: "Create a folder",
-      description:
-        TOOL_DESCRIPTIONS.zen_folder_create,
-      inputSchema: {
-        label: z.string().min(1).describe("Folder label."),
-        tabIds: z
-          .array(z.string().min(1))
-          .max(MAX_TAB_IDS_PER_CALL)
-          .optional()
-          .describe(
-            `Tabs to move into the folder. At most ${MAX_TAB_IDS_PER_CALL} per call.`
-          ),
-        space: z
-          .string()
-          .optional()
-          .describe("Space id or name. Defaults to the tabs' space or the active space."),
-        collapsed: z.boolean().optional().describe("Create the folder collapsed."),
-      },
-      annotations: { readOnlyHint: false },
-    },
-    ({ label, tabIds, space, collapsed }, extra) =>
-      guarded(
-        "zen_folder_create",
-        { label, tabIds, space, collapsed },
-        async () => {
-          await runtime.connect();
-          return runtime.hub.createFolder({ label, tabIds, space, collapsed });
-        },
-        { extra }
-      )
-  );
+  registerPageReadingTools(server, toolDeps);
 
-  server.registerTool(
-    "zen_folder_add_tabs",
-    {
-      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_folder_add_tabs,
-      title: "Add tabs to a folder",
-      description:
-        TOOL_DESCRIPTIONS.zen_folder_add_tabs,
-      inputSchema: {
-        folderId: z.string().min(1).describe("Folder id from zen_folders_list."),
-        tabIds: z
-          .array(z.string().min(1))
-          .min(1)
-          .max(MAX_TAB_IDS_PER_CALL)
-          .describe(
-            `Tab ids to move. At most ${MAX_TAB_IDS_PER_CALL} per call.`
-          ),
-      },
-      annotations: { readOnlyHint: false },
-    },
-    ({ folderId, tabIds }, extra) =>
-      guarded(
-        "zen_folder_add_tabs",
-        { folderId, tabIds },
-        async () => {
-          await runtime.connect();
-          return runtime.hub.addTabsToFolder({ folderId, tabIds });
-        },
-        { extra }
-      )
-  );
-
-  /* ------------------------------------------------------------------ *
-   * History and bookmarks
-   * ------------------------------------------------------------------ */
-
-  server.registerTool(
-    "zen_history_search",
-    {
-      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_history_search,
-      title: "Search history",
-      description:
-        TOOL_DESCRIPTIONS.zen_history_search,
-      inputSchema: {
-        query: z.string().optional().describe("Substring of the title or URL. Empty lists recent pages."),
-        sinceDays: z
-          .number()
-          .int()
-          .min(0)
-          .optional()
-          .describe("Only visits within this many days."),
-        domain: z
-          .string()
-          .optional()
-          .describe("Only entries on this domain, including its subdomains."),
-        groupByDomain: z
-          .boolean()
-          .optional()
-          .describe("Also return entries grouped by domain."),
-        limit: z.number().int().min(1).max(100).optional(),
-      },
-      annotations: { readOnlyHint: false },
-    },
-    ({ query, sinceDays, domain, groupByDomain, limit }, extra) =>
-      guarded(
-        "zen_history_search",
-        { query, sinceDays, domain, groupByDomain, limit },
-        async () => {
-          await runtime.connect();
-          return runtime.hub.searchHistory({
-            query,
-            sinceDays,
-            domain,
-            groupByDomain,
-            limit,
-          });
-        },
-        { extra }
-      )
-  );
-
-  server.registerTool(
-    "zen_history_recently_closed",
-    {
-      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_history_recently_closed,
-      title: "Recently closed tabs",
-      description:
-        TOOL_DESCRIPTIONS.zen_history_recently_closed,
-      inputSchema: {},
-      annotations: { readOnlyHint: false },
-    },
-    (_args, extra) =>
-      guarded(
-        "zen_history_recently_closed",
-        {},
-        async () => {
-          await runtime.connect();
-          return runtime.hub.recentlyClosed();
-        },
-        { extra }
-      )
-  );
-
-  server.registerTool(
-    "zen_bookmarks_search",
-    {
-      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_bookmarks_search,
-      title: "Search bookmarks",
-      description:
-        TOOL_DESCRIPTIONS.zen_bookmarks_search,
-      inputSchema: {
-        query: z.string().optional().describe("Substring of the title or URL."),
-        limit: z.number().int().min(1).max(100).optional(),
-      },
-      annotations: { readOnlyHint: false },
-    },
-    ({ query, limit }, extra) =>
-      guarded(
-        "zen_bookmarks_search",
-        { query, limit },
-        async () => {
-          await runtime.connect();
-          return runtime.hub.searchBookmarks({ query, limit });
-        },
-        { extra }
-      )
-  );
-
-  registerPageReadingTools(server, { runtime, guarded });
-
-  registerEvidenceTools(server, { runtime, guarded });
+  registerEvidenceTools(server, toolDeps);
 
   /* ------------------------------------------------------------------ *
    * Tab audit, grouping and clipboard
@@ -2003,136 +1822,7 @@ export function createZenMcpServer(
       )
   );
 
-  /* ------------------------------------------------------------------ *
-   * In-browser conversation
-   * ------------------------------------------------------------------ */
-
-  server.registerTool(
-    "zen_ask",
-    {
-      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_ask,
-      title: "Ask the user in Zen",
-      description:
-        TOOL_DESCRIPTIONS.zen_ask,
-      inputSchema: {
-        question: z.string().min(1).max(500).describe("The question, one or two sentences."),
-        options: z
-          .array(
-            z.object({
-              label: z.string().min(1).max(120).describe("Option text."),
-              description: z.string().max(300).optional().describe("Optional helper text."),
-              value: z
-                .string()
-                .max(500)
-                .optional()
-                .describe("Value sent back instead of the label."),
-            })
-          )
-          .max(6)
-          .optional()
-          .describe("Answer choices. Omit for a freeform-only question."),
-        context: z
-          .string()
-          .max(600)
-          .optional()
-          .describe("Short background shown above the question."),
-        waitSeconds: z
-          .number()
-          .int()
-          .min(0)
-          .max(600)
-          .optional()
-          .describe(
-            `How long to wait for an answer. Defaults to ${config.askTimeoutSeconds}s; 0 returns immediately.`
-          ),
-        allowFreeform: z
-          .boolean()
-          .optional()
-          .describe("Let the user type an answer. Defaults to true."),
-        multiSelect: z
-          .boolean()
-          .optional()
-          .describe("Allow selecting several options. Defaults to false."),
-      },
-      annotations: { readOnlyHint: false, openWorldHint: false },
-    },
-    ({ question, options, context, waitSeconds, allowFreeform, multiSelect }, extra) =>
-      guarded(
-        "zen_ask",
-        { question, options, context, waitSeconds, allowFreeform, multiSelect },
-        () =>
-          runtime.ask(question, (options ?? []) as UiOption[], {
-            context,
-            waitSeconds: waitSeconds ?? config.askTimeoutSeconds,
-            allowFreeform,
-            multiSelect,
-          }),
-        { extra }
-      )
-  );
-
-  server.registerTool(
-    "zen_answers",
-    {
-      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_answers,
-      title: "Collect in-browser answers",
-      description:
-        TOOL_DESCRIPTIONS.zen_answers,
-      inputSchema: {},
-      annotations: { readOnlyHint: true },
-    },
-    (_args, extra) =>
-      guarded("zen_answers", {}, () => runtime.answers(), { extra })
-  );
-
-  server.registerTool(
-    "zen_notify",
-    {
-      outputSchema: TOOL_OUTPUT_SCHEMAS.zen_notify,
-      title: "Show a status card in Zen",
-      description:
-        TOOL_DESCRIPTIONS.zen_notify,
-      inputSchema: {
-        title: z.string().min(1).max(160).describe("Short headline."),
-        detail: z.string().max(600).optional().describe("One or two lines of detail."),
-        tone: z
-          .enum(["info", "success", "warning"])
-          .optional()
-          .describe("Visual tone. Defaults to info."),
-        space: z
-          .string()
-          .optional()
-          .describe("Space id or name for the action button."),
-        actionLabel: z
-          .string()
-          .max(60)
-          .optional()
-          .describe("Button text, for example \"Open PR space\"."),
-        autoHideMs: z
-          .number()
-          .int()
-          .min(0)
-          .max(120000)
-          .optional()
-          .describe("Hide after this long. Defaults to 12000; 0 keeps it until dismissed."),
-      },
-      annotations: { readOnlyHint: false, openWorldHint: false },
-    },
-    ({ title, detail, tone, space, actionLabel, autoHideMs }, extra) =>
-      guarded(
-        "zen_notify",
-        { title, detail, tone, space, actionLabel, autoHideMs },
-        () =>
-          runtime.notify({
-            title,
-            detail,
-            tone: tone as ActivityTone | undefined,
-            action: space ? { label: actionLabel ?? "Open space", space } : undefined,
-            autoHideMs,
-          }),
-        { extra }
-      )
-  );
+  registerConversationTools(server, toolDeps);
 
   /* ------------------------------------------------------------------ *
    * Session snapshots
