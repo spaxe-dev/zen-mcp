@@ -37,6 +37,7 @@ import {
   CAPABILITY_IDS,
   INVALID_POLICY_ALLOWED,
   LEGACY_READ_ONLY_CAPABILITIES,
+  MODE_MATRIX,
   POLICY_MODES,
   createPolicy,
   evaluate,
@@ -313,6 +314,23 @@ describe("capability policy invariants", () => {
       );
       assert.equal(restricted.allowed, false, capability);
       assert.equal(restricted.code, "restricted");
+    }
+  });
+
+  it("never enables an explicit-only capability by mode alone", () => {
+    for (const capability of CAPABILITY_IDS) {
+      if (!CAPABILITIES[capability].explicitOnly) continue;
+      for (const mode of POLICY_MODES) {
+        assert.equal(MODE_MATRIX[mode][capability], false, `${mode}/${capability}`);
+        const decision = evaluateCapability(snapshot({ mode }), capability);
+        assert.equal(decision.allowed, false, `${mode}/${capability}`);
+        assert.equal(decision.code, "explicit_allow_required");
+      }
+      const allowed = evaluateCapability(
+        snapshot({ mode: "restricted", capabilities: { [capability]: "allow" } }),
+        capability
+      );
+      assert.equal(allowed.allowed, true, capability);
     }
   });
 

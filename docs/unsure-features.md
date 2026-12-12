@@ -179,6 +179,8 @@ diagnostics.
 
 ## Screenshot capture
 
+**Status: implemented as explicit-only in the Unreleased changelog.** `zen_screenshot` captures the visible viewport only, requires an explicit `screenshot.capture` allow, is `http(s)` and site-scoped, caps the image at 1 MB, and never persists it. The design notes below are kept for the record.
+
 Capture a screenshot of a tab so the agent can inspect charts, maps, images,
 and visual UI states.
 

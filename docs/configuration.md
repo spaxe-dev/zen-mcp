@@ -132,6 +132,14 @@ The modes are cumulative: `restricted`, `normal`, `permissive`, `full`. Explicit
 
 Downloads and the other permanently denied capabilities stay denied in `full` mode. The policy summary in `zen_config` reports the source, mode, revision, website summary and restricted capability names, replaces the real file path with `<config>/policy.json`, and never returns the host lists.
 
+`screenshot.capture` is explicit-only: no mode turns it on. To enable `zen_screenshot`, allow it in the file:
+
+```sh
+zen-mcp policy set screenshot.capture allow
+```
+
+It stays site-scoped and `http(s)`-only, and the MCP guard re-checks the tab URL before the capture. Remove the allow to turn screenshots off again.
+
 ```json
 {
   "schemaVersion": 1,
@@ -166,7 +174,7 @@ Current Zen builds listen on 2828. The launcher passes `-marionette` without a p
 | --- | --- | --- |
 | `research` | 19 | Default. Orienting, background sources, reads, search, evidence, persistent research, progress, notification. |
 | `core` | 43 | Adds page interaction, layout, folders, audit, watches, persistence and workflow execution. |
-| `full` | 61 | Every tool, for clients that want the complete list up front. |
+| `full` | 62 | Every tool, for clients that want the complete list up front. |
 
 Surfaces only change `tools/list`. Every tool stays callable through
 `zen_tools_use`, and `zen_tools_search` returns its schema on demand. An unknown

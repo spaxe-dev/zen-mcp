@@ -1343,6 +1343,16 @@ export const TOOL_OUTPUT_SCHEMAS = {
   zen_workflow_save: {
     workflow: workflowRecordSchema,
   },
+  zen_screenshot: {
+    tabId: z.string(),
+    url: z.string(),
+    title: z.string(),
+    width: z.number(),
+    height: z.number(),
+    bytes: z.number(),
+    format: z.enum(["png", "jpeg"]),
+    maxWidth: z.number(),
+  },
   zen_workflow_run: {
     action: z.enum(["run", "cancel"]),
     workflowId: z.string(),

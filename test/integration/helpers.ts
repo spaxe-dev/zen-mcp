@@ -114,7 +114,14 @@ export function testServerEnv(): Record<string, string> {
   // policy coverage; end-to-end tests need the browser surface available.
   writeFileSync(
     join(dir, "policy.json"),
-    serializePolicy(createPolicy({ mode: "permissive" })),
+    serializePolicy(
+      createPolicy({
+        mode: "permissive",
+        // The live suite proves the screenshot path; a user must allow it
+        // explicitly, so the test environment mirrors that decision.
+        capabilities: { "screenshot.capture": "allow" },
+      })
+    ),
     "utf8"
   );
   return {

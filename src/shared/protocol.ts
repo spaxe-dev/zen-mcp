@@ -1129,6 +1129,28 @@ export interface TabReadParams {
   allowedDomains?: string[];
 }
 
+/** A viewport-only capture of one loaded tab. */
+export interface ScreenshotParams {
+  tabId: string;
+  format?: "png" | "jpeg";
+  /** CSS-pixel width target, 320-2560. Defaults to 1600. */
+  maxWidth?: number;
+  /** JPEG quality, 10-100. Ignored for PNG. */
+  quality?: number;
+  /** Host-enforced allowlist; the tab URL must pass it. */
+  allowedDomains?: string[];
+}
+
+export interface ScreenshotResult {
+  url: string;
+  title: string;
+  width: number;
+  height: number;
+  format: "png" | "jpeg";
+  /** A data: URL carrying the encoded viewport. */
+  dataUrl: string;
+}
+
 /** Target of a page action. Legacy ref/selector or one additive target. */
 export interface PageActionTarget {
   /**
@@ -1486,6 +1508,10 @@ export interface BridgeMethodMap {
   "tabs.select": { params: SelectTabParams; result: SelectTabResult };
   "tabs.pin": { params: PinTabsParams; result: PinTabsResult };
   "tabs.read": { params: TabReadParams; result: PageReadResult };
+  "screenshot.capture": {
+    params: ScreenshotParams;
+    result: ScreenshotResult;
+  };
   "tabs.click": { params: ClickElementParams; result: ClickElementResult };
   "tabs.type": { params: TypeTextParams; result: TypeTextResult };
   "tabs.waitFor": { params: WaitForParams; result: WaitForResult };
@@ -1563,6 +1589,7 @@ export const BRIDGE_METHODS = [
   "history.recentlyClosed",
   "bookmarks.search",
   "clipboard.write",
+  "screenshot.capture",
 ] as const satisfies readonly BridgeMethod[];
 
 type MissingBridgeMethod = Exclude<

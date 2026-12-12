@@ -62,6 +62,8 @@ export const TOOL_DESCRIPTIONS: Record<string, string> = {
     "Type into one field by ref, semantic `target` (label, placeholder, role+name, text, or selector), or top-level CSS selector. `clear` replaces; the default appends. `observed` says whether the field matched without returning the value or length; sensitive fields are not read back. File inputs are refused. `effect.delta` reports observed changes.",
   zen_wait_for:
     "Wait for exactly one condition in a tab: selector present, visible or enabled, text, URL substring, title substring, a document change or identity, a new tab, a tab closing, or a dialog appearing. Read-only. Timeout returns matched:false, not an error.",
+  zen_screenshot:
+    "Capture the visible viewport of a loaded tab as an image for charts, maps, images and visual UI that text reads miss. It is off by default: the policy must allow screenshot.capture explicitly, and the tab must be http(s) and inside the site policy. Viewport only, maxWidth up to 2560, 1 MB cap, no persistence. The image is returned as MCP image content with bounded metadata.",
   zen_find_text:
     "Find literal text in one tab and return match offsets with short excerpts. Read-only: no selection, scroll, or highlight. Case and typographic folding by default; the query is text, not a regex.",
   zen_search_tabs:
