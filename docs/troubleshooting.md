@@ -13,6 +13,9 @@ Inside a session, `zen_config` shows the effective read-only mode, allowlist, au
 
 ## Errors
 
+**"Bridge bundle not found at ... Run \"npm run build\""**
+`npm test`, `zen-mcp serve`, and `zen-mcp launch` load the bridge bundle that `npm run build` writes. On a fresh source checkout, run `npm run build` before those commands. A global install ships the bundle, so this only affects running from source.
+
 **"Zen is not running. Zen MCP launches its own browser with agent access..."**
 Nothing owns the agent browser yet and the server is not allowed to start one: `autoLaunch` is off, or read-only mode is on (a read-only server never auto-launches Zen). With `readOnly` off, call `zen_launch`, start the server again, or set `autoLaunch` to true.
 
