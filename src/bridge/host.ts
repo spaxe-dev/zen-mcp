@@ -46,6 +46,7 @@ import type {
   EvidenceOpResult,
   OpenTabsResult,
   PageReadResult,
+  ScreenshotResult,
   ServerToBridge,
   SpacesResult,
   TextSearchResult,
@@ -1441,6 +1442,20 @@ export class BridgeHub {
       }
     }
     return page;
+  }
+
+  async captureTab(
+    params: BridgeMethodMap["screenshot.capture"]["params"],
+    windowId?: string,
+    options: { signal?: AbortSignal } = {}
+  ): Promise<ScreenshotResult> {
+    const shot = await this.request(
+      "screenshot.capture",
+      { ...params, allowedDomains: this.#allowedDomains },
+      { windowId, timeoutMs: 30_000, signal: options.signal }
+    );
+    this.#assertUrlAllowed(shot.url, "Refusing to capture");
+    return shot;
   }
 
   async clickElement(

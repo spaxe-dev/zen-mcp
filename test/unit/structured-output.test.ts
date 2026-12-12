@@ -14,7 +14,7 @@ import {
   legacyPolicySnapshot,
 } from "./policy-fixtures.js";
 
-const TOOL_COUNT = 61;
+const TOOL_COUNT = 62;
 const NO_OUTPUT_SCHEMA = new Set(["zen_tools_use"]);
 
 interface Harness {

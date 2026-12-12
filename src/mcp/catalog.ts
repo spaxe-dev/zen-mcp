@@ -112,6 +112,7 @@ const FULL_ONLY_TOOLS = [
   "zen_template_save",
   "zen_template_delete",
   "zen_research_delete",
+  "zen_screenshot",
 ] as const;
 
 const CATEGORY_BY_TOOL: Record<string, ToolCategory> = {
@@ -131,6 +132,7 @@ const CATEGORY_BY_TOOL: Record<string, ToolCategory> = {
   zen_essentials: "tabs",
   zen_read_page: "reading",
   zen_read_pages: "reading",
+  zen_screenshot: "reading",
   zen_find_text: "reading",
   zen_search_tabs: "reading",
   zen_show_evidence: "evidence",
@@ -183,6 +185,7 @@ const KEYWORDS_BY_TOOL: Record<string, readonly string[]> = {
   zen_read_page: ["page", "extract", "content", "article", "text"],
   zen_read_pages: ["batch", "pages", "sources", "extract"],
   zen_find_text: ["find", "phrase", "occurrence"],
+  zen_screenshot: ["screenshot", "capture", "visual", "image"],
   zen_search_tabs: ["grep", "tabs", "mentions"],
   zen_show_evidence: ["cite", "citation", "quote", "verify"],
   zen_show_evidence_batch: ["cite", "citations", "batch", "verify"],
