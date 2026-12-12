@@ -24,10 +24,16 @@ is injected into Zen. Do not edit files in `dist/`; they are generated.
 
 ```sh
 npm run typecheck
+npm run context:check
+npm run check:skill
 npm test
 ```
 
-Unit tests live in `test/unit/` and run without a browser. Keep them fast and
+These are the same checks CI runs.
+
+The unit suite loads the bridge bundle that `npm run build` writes, so build
+first on a fresh checkout. Unit tests live in `test/unit/` and run without a
+browser. Keep them fast and
 deterministic. At the time of writing `npm test` runs 758 tests: 743 pass on
 Windows and 15 environment- or platform-specific tests are skipped there.
 

@@ -305,6 +305,7 @@ See [docs/troubleshooting.md#known-limitations](https://github.com/spaxe-dev/zen
 | [docs/reading-and-evidence.md](https://github.com/spaxe-dev/zen-mcp/blob/main/docs/reading-and-evidence.md) | Read formats, pagination, Evidence Mode, matching rules, and text search |
 | [docs/configuration.md](https://github.com/spaxe-dev/zen-mcp/blob/main/docs/configuration.md) | CLI commands, config keys, environment variables, and data paths |
 | [docs/architecture.md](https://github.com/spaxe-dev/zen-mcp/blob/main/docs/architecture.md) | How the launcher, bridge, and MCP surface fit together |
+| [docs/invariants.md](https://github.com/spaxe-dev/zen-mcp/blob/main/docs/invariants.md) | Invariant and property coverage, including the evidence and URL-policy guarantees |
 | [docs/security.md](https://github.com/spaxe-dev/zen-mcp/blob/main/docs/security.md) | Threat model and enforcement boundaries |
 | [docs/troubleshooting.md](https://github.com/spaxe-dev/zen-mcp/blob/main/docs/troubleshooting.md) | Error messages, diagnostics, and known limitations |
 | [CHANGELOG.md](https://github.com/spaxe-dev/zen-mcp/blob/main/CHANGELOG.md) | Release history |
