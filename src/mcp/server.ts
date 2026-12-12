@@ -1,9 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import {
-  CallToolRequestSchema,
-  ListToolsRequestSchema,
-} from "@modelcontextprotocol/sdk/types.js";
+import { CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { BridgeRequestError } from "../bridge/host.js";
 import { dataDirPath, type ZenMcpConfig } from "../config.js";
@@ -25,6 +22,15 @@ import {
   type AuditOutcomeFields,
   type AuditRecord,
 } from "./guard.js";
+import {
+  compactSchemaLists,
+  compactSchemaNode,
+  createSdkInternals,
+  invalidArgsMessage,
+  protocolInternals,
+  type McpServerInternals,
+  type RegisteredToolEntry,
+} from "./sdk-adapter.js";
 import {
   ALL_TOOL_NAMES,
   searchCatalog,
@@ -196,84 +202,6 @@ const pageTargetShortcutSelector = z
   .describe("Shortcut for target.selector.");
 
 /**
- * The SDK keeps registered tools in a plain map and exposes the validation and
- * execution helpers we need for the discovery gateway. These types describe the
- * small internal surface this server relies on.
- */
-type RegisteredToolEntry = {
-  description?: string;
-  inputSchema?: unknown;
-  outputSchema?: unknown;
-  handler: (args: unknown, extra: unknown) => unknown;
-  enabled: boolean;
-};
-
-type McpServerInternals = {
-  _registeredTools: Record<string, RegisteredToolEntry>;
-  _registeredPrompts: Record<string, { description?: string }>;
-  _registeredResources: Record<string, { title?: string; name?: string }>;
-  validateToolInput: (
-    tool: RegisteredToolEntry,
-    args: unknown,
-    name: string
-  ) => Promise<Record<string, unknown>>;
-  executeToolHandler: (
-    tool: RegisteredToolEntry,
-    args: Record<string, unknown>,
-    extra: unknown
-  ) => Promise<unknown>;
-};
-
-type ProtocolInternals = {
-  _requestHandlers: Map<
-    string,
-    (request: unknown, extra: unknown) => unknown
-  >;
-};
-
-/**
- * The SDK adds `$schema` and the default `additionalProperties: {}` to every
- * node of a converted schema. Neither changes validation, and both are repeated
- * in every tool definition an agent has to carry, so drop them from the
- * `tools/list` view only. Calling a tool still validates against the Zod
- * schemas.
- */
-function compactSchemaNode(node: unknown): void {
-  if (Array.isArray(node)) {
-    for (const entry of node) compactSchemaNode(entry);
-    return;
-  }
-  if (!node || typeof node !== "object") return;
-  const record = node as Record<string, unknown>;
-  delete record.$schema;
-  const additional = record.additionalProperties;
-  if (
-    additional &&
-    typeof additional === "object" &&
-    Object.keys(additional).length === 0
-  ) {
-    delete record.additionalProperties;
-  }
-  for (const value of Object.values(record)) compactSchemaNode(value);
-}
-
-function compactSchemaLists(server: McpServer): void {
-  const protocol = server.server as unknown as ProtocolInternals;
-  const original = protocol._requestHandlers.get("tools/list");
-  if (!original) return;
-  server.server.setRequestHandler(ListToolsRequestSchema, async (request, extra) => {
-    const result = (await original(request, extra)) as {
-      tools?: Array<{ inputSchema?: unknown; outputSchema?: unknown }>;
-    };
-    for (const tool of result.tools ?? []) {
-      compactSchemaNode(tool.inputSchema);
-      compactSchemaNode(tool.outputSchema);
-    }
-    return result as never;
-  });
-}
-
-/**
  * The SDK rejects schema-invalid arguments before the tool handler runs, so
  * the guarded wrapper never sees the call. Audit that path here and return a
  * structured `invalid_args` result. Arguments go through the normal audit
@@ -285,7 +213,7 @@ function auditSchemaRejections(
   audit: (record: AuditRecord) => void,
   getPolicy: () => PolicySnapshot
 ): void {
-  const protocol = server.server as unknown as ProtocolInternals;
+  const protocol = protocolInternals(server);
   const original = protocol._requestHandlers.get("tools/call");
   if (!original) return;
   server.server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
@@ -324,11 +252,6 @@ function auditSchemaRejections(
     }
     return (await original(request, extra)) as never;
   });
-}
-
-function invalidArgsMessage(tool: string, error: unknown): string {
-  const raw = String((error as Error)?.message ?? error).slice(0, 1_000);
-  return raw || `Invalid arguments for tool "${tool}".`;
 }
 
 const CANCELLED_MESSAGE = "The request was cancelled by the client.";
@@ -420,7 +343,7 @@ export function createZenMcpServer(
     { instructions: serverInstructions(config.toolSurface), capabilities: { logging: {} } }
   );
 
-  const internals = server as unknown as McpServerInternals;
+  const internals = createSdkInternals(server);
   const surface = config.toolSurface;
   const surfaceTools = toolsForSurface(surface);
   const hiddenTools = new Map<string, RegisteredToolEntry>();
