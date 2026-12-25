@@ -1117,6 +1117,77 @@ export class ZenRuntime {
    * Reads up to 10 tabs with limited concurrency. Each tab succeeds or fails
    * independently so one slow page cannot spoil a research batch.
    */
+  /**
+   * Captures the visible viewport of one loaded tab as a bounded image. The
+   * policy gate and URL check run before the bridge capture; this method also
+   * enforces the 1 MB decoded-byte cap.
+   */
+  async captureScreenshot(options: {
+    tabId: string;
+    maxWidth?: number;
+    format?: "png" | "jpeg";
+    quality?: number;
+    signal?: AbortSignal;
+  }): Promise<{
+    data: string;
+    mimeType: string;
+    width: number;
+    height: number;
+    bytes: number;
+    url: string;
+    title: string;
+    format: "png" | "jpeg";
+  }> {
+    await this.connect();
+    const tabId = String(options.tabId ?? "").trim();
+    if (!tabId) throw new Error("tabId is required");
+    const found = await this.findTab(tabId);
+    if (!found) {
+      throw new Error(
+        "No open tab matches that id. Call zen_tabs_list again; tab ids are stable only while the tab is open."
+      );
+    }
+    const shot = await this.hub.captureTab(
+      {
+        tabId,
+        ...(options.maxWidth !== undefined
+          ? { maxWidth: options.maxWidth }
+          : {}),
+        ...(options.format !== undefined ? { format: options.format } : {}),
+        ...(options.quality !== undefined ? { quality: options.quality } : {}),
+      },
+      found.windowId,
+      { signal: options.signal }
+    );
+    const comma = shot.dataUrl.indexOf(",");
+    if (comma < 0) {
+      throw new BridgeRequestError(
+        "screenshot_unavailable",
+        "The browser returned an unreadable screenshot."
+      );
+    }
+    const mimeType =
+      shot.dataUrl.slice(5, comma).split(";")[0] || "image/png";
+    const data = shot.dataUrl.slice(comma + 1);
+    const bytes = Math.floor((data.length * 3) / 4);
+    if (!data || bytes > 1024 * 1024) {
+      throw new BridgeRequestError(
+        "screenshot_too_large",
+        "The screenshot exceeded the 1 MB limit. Lower maxWidth or use JPEG."
+      );
+    }
+    return {
+      data,
+      mimeType,
+      width: shot.width,
+      height: shot.height,
+      bytes,
+      url: shot.url,
+      title: shot.title,
+      format: shot.format,
+    };
+  }
+
   async readPages(
     options: {
       tabIds: string[];

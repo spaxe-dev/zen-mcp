@@ -46,6 +46,7 @@ const EXPECTED_TOOLS = [
   "zen_research_delete",
   "zen_research_projects",
   "zen_research_save",
+  "zen_screenshot",
   "zen_search_tabs",
   "zen_session_delete",
   "zen_session_list",
@@ -470,6 +471,42 @@ describe(
       assert.match(scoped.text, /SCOPED TEXT/);
       assert.doesNotMatch(scoped.text, new RegExp(MARKER));
       assert.equal(scoped.selector, "#scope");
+    });
+
+    it("captures the tab viewport as a PNG image block", async () => {
+      const raw = await rawCall("zen_screenshot", { tabId });
+      assert.ok(!raw.isError, "the capture succeeds");
+      const parts = (raw as any).content as Array<Record<string, any>>;
+      const image = parts.find((part) => part.type === "image");
+      assert.ok(image, "an image content block is returned");
+      assert.equal(image.mimeType, "image/png");
+      const bytes = Buffer.from(String(image.data), "base64");
+      assert.deepEqual(
+        [...bytes.subarray(0, 8)],
+        [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+        "the payload starts with the PNG signature"
+      );
+      const meta = JSON.parse(
+        parts.find((part) => part.type === "text")?.text ?? "{}"
+      );
+      assert.ok(meta.width > 0 && meta.height > 0);
+      assert.ok(Math.abs(meta.bytes - bytes.length) <= 3);
+      assert.equal(meta.format, "png");
+
+      const narrow = await rawCall("zen_screenshot", {
+        tabId,
+        format: "jpeg",
+        maxWidth: 400,
+      });
+      const narrowImage = ((narrow as any).content as Array<Record<string, any>>)
+        .find((part) => part.type === "image");
+      assert.equal(narrowImage?.mimeType, "image/jpeg");
+      const jpegMeta = JSON.parse(
+        ((narrow as any).content as Array<Record<string, any>>)
+          .find((part) => part.type === "text")?.text ?? "{}"
+      );
+      assert.equal(jpegMeta.format, "jpeg");
+      assert.ok(jpegMeta.width >= 100);
     });
 
     it("batch-reads several tabs and reports per-tab errors", async () => {

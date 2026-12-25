@@ -94,6 +94,8 @@ export interface CapabilityMeta {
   minMode: PolicyMode;
   /** Denied in every mode and unable to be allowed by an override. */
   permanentDeny: boolean;
+  /** No mode enables it; only an explicit `allow` in the policy file does. */
+  explicitOnly: boolean;
   /** Off, plus per-site rules may deny it. */
   siteScoped: boolean;
   /** Deny when the call resolves no URL at all. */
@@ -105,8 +107,16 @@ export interface CapabilityMeta {
 /** Registry without the id; the id is added below so the two cannot drift. */
 const CAPABILITY_DEFINITIONS: Record<
   CapabilityId,
-  Omit<CapabilityMeta, "permanentDeny" | "siteScoped" | "requireUrl"> &
-    Partial<Pick<CapabilityMeta, "permanentDeny" | "siteScoped" | "requireUrl">>
+  Omit<
+    CapabilityMeta,
+    "permanentDeny" | "explicitOnly" | "siteScoped" | "requireUrl"
+  > &
+    Partial<
+      Pick<
+        CapabilityMeta,
+        "permanentDeny" | "explicitOnly" | "siteScoped" | "requireUrl"
+      >
+    >
 > = {
   "browser.launch": {
     minMode: "normal",
@@ -422,9 +432,11 @@ const CAPABILITY_DEFINITIONS: Record<
   },
   "screenshot.capture": {
     minMode: "full",
-    permanentDeny: true,
-    tools: [],
-    ops: [],
+    explicitOnly: true,
+    siteScoped: true,
+    requireUrl: true,
+    tools: ["zen_screenshot"],
+    ops: ["screenshot.capture"],
   },
 };
 
@@ -437,6 +449,7 @@ export const CAPABILITIES: Readonly<Record<CapabilityId, CapabilityMeta>> =
         {
           ...definition,
           permanentDeny: definition.permanentDeny ?? false,
+          explicitOnly: definition.explicitOnly ?? false,
           siteScoped: definition.siteScoped ?? false,
           requireUrl: definition.requireUrl ?? false,
         },
@@ -465,7 +478,7 @@ export function isPolicyMode(value: string): value is PolicyMode {
 
 export function modeAllows(mode: PolicyMode, id: CapabilityId): boolean {
   const meta = CAPABILITIES[id];
-  if (!meta || meta.permanentDeny) return false;
+  if (!meta || meta.permanentDeny || meta.explicitOnly) return false;
   return MODE_RANK[mode] >= MODE_RANK[meta.minMode];
 }
 
@@ -717,6 +730,7 @@ export type PolicyDenyCode =
   | "policy_invalid"
   | "unknown_capability"
   | "permanently_denied"
+  | "explicit_allow_required"
   | "restricted"
   | "capability_denied"
   | "mode_denied"
@@ -901,6 +915,17 @@ export function evaluateCapability(
       allowed: false,
       code: "capability_denied",
       reason: `Capability "${capability}" is denied in the policy file.`,
+    };
+  }
+
+  if (meta.explicitOnly && override !== "allow") {
+    return {
+      ...base,
+      allowed: false,
+      code: "explicit_allow_required",
+      reason:
+        `Capability "${capability}" is never enabled by a mode. ` +
+        "Allow it explicitly in the policy file after deciding the privacy tradeoff.",
     };
   }
 

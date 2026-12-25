@@ -72,7 +72,6 @@ const PERMANENT: readonly CapabilityId[] = [
   "devtools.use",
   "upload.write",
   "software.install",
-  "screenshot.capture",
 ];
 
 describe("capability registry", () => {
@@ -100,7 +99,7 @@ describe("capability registry", () => {
   });
 
   it("covers every bridge operation exactly once", () => {
-    assert.equal(BRIDGE_METHODS.length, 30);
+    assert.equal(BRIDGE_METHODS.length, 31);
     assert.deepEqual(allRegisteredBridgeOperations(), [...BRIDGE_METHODS].sort());
     for (const operation of BRIDGE_METHODS) {
       assert.ok(
@@ -506,7 +505,13 @@ describe("legacy migration", () => {
       );
     }
     for (const id of CAPABILITY_IDS) {
-      if (policy.restrictions[id] === "deny" || isPermanentDeny(id)) continue;
+      if (
+        policy.restrictions[id] === "deny" ||
+        isPermanentDeny(id) ||
+        CAPABILITIES[id].explicitOnly
+      ) {
+        continue;
+      }
       assert.equal(
         evaluate(snapshotOfPolicy(policy), { capability: id, urls: [HOME] })
           .allowed,

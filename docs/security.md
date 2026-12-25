@@ -78,7 +78,9 @@ The four modes are cumulative:
 
 With permanent denies excluded, the current effective capability counts are 5 in `restricted`, 36 in `normal`, 46 in `permissive` and 46 in `full`.
 
-Evaluation is deterministic and follows one order: an invalid policy, an unknown capability, a permanent deny, a permanent restriction, an explicit deny, an explicit allow or the mode, then website rules. A later rule never rescues an earlier deny. Permanent denies cannot be allowed by any mode, override or website rule: they cover downloads, internal privileged pages, cookies, saved passwords, settings, extensions, browsing data, the profile filesystem, DevTools, uploads, software installation and screenshots.
+Evaluation is deterministic and follows one order: an invalid policy, an unknown capability, a permanent deny, a permanent restriction, an explicit deny, an explicit allow or the mode, then website rules. A later rule never rescues an earlier deny. Permanent denies cannot be allowed by any mode, override or website rule: they cover downloads, internal privileged pages, cookies, saved passwords, settings, extensions, browsing data, the profile filesystem, DevTools, uploads and software installation.
+
+`screenshot.capture` is a step below that: no mode enables it, and only an explicit `capability allow` for it in the policy file does. It stays site-scoped, requires an `http(s)` URL, captures the visible viewport only, caps the image at 1 MB, and never persists it. Leaving it unallowed keeps screenshots off forever.
 
 Website rules use the same canonical host matcher as the runtime allowlist. A bare host matches itself and its subdomains; `*.example.com` matches subdomains only. A block entry overrides an allow entry and a rule allow, a rule deny overrides a rule allow, and a non-empty `websites.allow` with `default: "deny"` rejects every other host. Non-`http(s)` URLs are denied; `about:blank` is the only exception, and only for navigation.
 

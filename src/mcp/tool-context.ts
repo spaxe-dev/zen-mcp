@@ -5,12 +5,46 @@ import type { ZenMcpConfig } from "../config.js";
 /** Upper bound on tab ids accepted by one organisation tool call. */
 export const MAX_TAB_IDS_PER_CALL = 100;
 
+export type ToolResultContent =
+  | { type: "text"; text: string }
+  | { type: "image"; data: string; mimeType: string };
+
 export type ToolResult = {
-  content: Array<{ type: "text"; text: string }>;
+  content: ToolResultContent[];
   /** Mirrors the text block for clients that read structured output. */
   structuredContent?: Record<string, unknown>;
   isError?: boolean;
 };
+
+/**
+ * A handler can return an image block instead of the default JSON text block.
+ * The structured metadata is still audited and mirrored as text.
+ */
+export type ToolImageResult = {
+  image: { type: "image"; data: string; mimeType: string };
+  structuredContent: Record<string, unknown>;
+};
+
+export function imageResult(
+  data: string,
+  mimeType: string,
+  structuredContent: Record<string, unknown>
+): ToolImageResult {
+  return {
+    image: { type: "image", data, mimeType },
+    structuredContent,
+  };
+}
+
+export function isImageResult(value: unknown): value is ToolImageResult {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    "image" in value &&
+    "structuredContent" in value &&
+    (value as ToolImageResult).image?.type === "image"
+  );
+}
 
 export type HandlerContext = {
   signal: AbortSignal;

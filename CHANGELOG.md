@@ -4,6 +4,12 @@ All notable changes to Zen MCP are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- `zen_screenshot` captures the visible viewport of one loaded tab as an MCP image for charts, maps, images and visual UI that text reads miss. It is explicit-only: no policy mode enables `screenshot.capture`; the user must allow it in `policy.json`. The capture is site-scoped, `http(s)` only, viewport-only, capped at 1 MB, and never persisted. The image is returned as MCP image content with bounded metadata; the audit log records dimensions, bytes and the host.
+
 ## [0.6.5] - 2026-12-07
 
 ### Added

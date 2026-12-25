@@ -49,6 +49,8 @@ import type {
   SelectTabParams,
   SelectTabResult,
   Space,
+  ScreenshotParams,
+  ScreenshotResult,
   SpaceInfo,
   SpacesResult,
   SpaceTargetParams,
@@ -182,6 +184,8 @@ const WAIT_MAX_TIMEOUT_MS = 30_000;
 const WAIT_MIN_POLL_MS = 100;
 const WAIT_MAX_POLL_MS = 2_000;
 const WAIT_PROBE_TIMEOUT_MS = 2_500;
+/** Base64 data URLs above this are downscaled or refused. 1 MB of bytes. */
+const MAX_SCREENSHOT_DATA_URL = 1_400_000;
 
 function isHttpUrl(url: string): boolean {
   try {
@@ -1551,6 +1555,7 @@ export function createOps(
       "tabs.type",
       "tabs.evidence",
       "tabs.evidenceClear",
+      "screenshot.capture",
     ]);
     if (!tab || !tabScoped.has(method)) return;
     const urls = [tabUrl(tab)];
@@ -1623,6 +1628,14 @@ export function createOps(
       }
       case "tabs.select": {
         if (value?.tab) value.tab = redactTab(value.tab);
+        return value;
+      }
+      case "screenshot.capture": {
+        policy.assertOperation(
+          "screenshot.capture",
+          [String(value?.url ?? "")],
+          { requireUrl: true }
+        );
         return value;
       }
       case "tabs.read": {
@@ -1846,6 +1859,87 @@ export function createOps(
         total: tabs.length,
         tabs: tabs.slice(0, limit),
       } satisfies TabsResult;
+    },
+
+    "screenshot.capture": async (params: ScreenshotParams) => {
+      const tab = resolveTabs([String(params?.tabId ?? "")])[0];
+      const url = tabUrl(tab);
+      if (!isHttpUrl(url)) {
+        throw new OpsError(
+          "unsupported_page",
+          "Screenshots are limited to loaded http(s) pages."
+        );
+      }
+      const browser = tab.linkedBrowser;
+      const global = browser?.browsingContext?.currentWindowGlobal;
+      if (!global || typeof global.drawSnapshot !== "function") {
+        throw new OpsError(
+          "screenshot_unavailable",
+          "This tab has no loaded content to capture. Wait for it to finish loading."
+        );
+      }
+      const width = Math.floor(Number(browser.clientWidth) || 0);
+      const height = Math.floor(Number(browser.clientHeight) || 0);
+      if (width < 1 || height < 1) {
+        throw new OpsError(
+          "screenshot_unavailable",
+          "The tab's viewport has no size to capture."
+        );
+      }
+      const maxWidth = clamp(
+        Math.floor(Number(params?.maxWidth) || 1600),
+        320,
+        2560
+      );
+      const format = params?.format === "jpeg" ? "jpeg" : "png";
+      const quality = clamp(Math.floor(Number(params?.quality) || 80), 10, 100);
+      let scale = Math.min(1, maxWidth / width);
+      const canvas = win.document.createElement("canvas");
+      const context = canvas.getContext("2d");
+      if (!context) {
+        throw new OpsError(
+          "screenshot_unavailable",
+          "The browser could not create a canvas for the capture."
+        );
+      }
+      let dataUrl = "";
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        canvas.width = Math.max(1, Math.round(width * scale));
+        canvas.height = Math.max(1, Math.round(height * scale));
+        // drawSnapshot requires a DOMRect, not a plain object.
+        const rect = new DOMRect(0, 0, width, height);
+        const bitmap = await global.drawSnapshot(rect, scale, "white");
+        context.clearRect(0, 0, canvas.width, canvas.height);
+        context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        if (typeof bitmap?.close === "function") bitmap.close();
+        try {
+          dataUrl =
+            format === "jpeg"
+              ? canvas.toDataURL("image/jpeg", quality / 100)
+              : canvas.toDataURL("image/png");
+        } catch {
+          throw new OpsError(
+            "screenshot_unavailable",
+            "The page could not be encoded; protected cross-origin pixels may block a capture."
+          );
+        }
+        if (dataUrl.length <= MAX_SCREENSHOT_DATA_URL) break;
+        scale *= 0.75;
+      }
+      if (!dataUrl || dataUrl.length > MAX_SCREENSHOT_DATA_URL) {
+        throw new OpsError(
+          "screenshot_too_large",
+          "The viewport did not fit the 1 MB screenshot limit. Lower maxWidth or use JPEG."
+        );
+      }
+      return {
+        url,
+        title: tabTitle(tab),
+        width: canvas.width,
+        height: canvas.height,
+        format,
+        dataUrl,
+      } satisfies ScreenshotResult;
     },
 
     "tabs.open": async (params: OpenTabsParams) => {

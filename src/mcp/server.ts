@@ -35,6 +35,7 @@ import { registerPageReadingTools } from "./tools/page-reading.js";
 import { registerEvidenceTools } from "./tools/evidence.js";
 import { registerHistoryTools } from "./tools/history.js";
 import { registerConversationTools } from "./tools/conversation.js";
+import { registerScreenshotTools } from "./tools/screenshot.js";
 import { registerFolderTools } from "./tools/folders.js";
 import { registerTabTools } from "./tools/tabs.js";
 import { MAX_TAB_IDS_PER_CALL, type ToolDeps } from "./tool-context.js";
@@ -107,12 +108,10 @@ import type {
 } from "../shared/protocol.js";
 import type { ZenRuntime } from "../zen/runtime.js";
 
-type ToolResult = {
-  content: Array<{ type: "text"; text: string }>;
-  /** Mirrors the text block for clients that read structured output. */
-  structuredContent?: Record<string, unknown>;
-  isError?: boolean;
-};
+import {
+  isImageResult,
+  type ToolResult,
+} from "./tool-context.js";
 
 type HandlerContext = {
   signal: AbortSignal;
@@ -124,7 +123,8 @@ function workflowToolError(
   result: ToolResult
 ): { code: string; message: string } | null {
   if (result.isError !== true) return null;
-  const text = result.content?.[0]?.text;
+  const first = result.content?.[0];
+  const text = first?.type === "text" ? first.text : undefined;
   if (typeof text !== "string" || text.length === 0) {
     return { code: "tool_error", message: "The tool failed without a message." };
   }
@@ -165,7 +165,8 @@ function researchEvidenceCount(project: unknown): number {
 /** Reads the structured value of a guarded tool result. */
 function workflowToolValue(result: ToolResult): unknown {
   if (result.structuredContent !== undefined) return result.structuredContent;
-  const text = result.content?.[0]?.text;
+  const first = result.content?.[0];
+  const text = first?.type === "text" ? first.text : undefined;
   if (typeof text !== "string") return undefined;
   try {
     return JSON.parse(text);
@@ -787,6 +788,15 @@ export function createZenMcpServer(
           // A client that cannot list resources does not need the hint.
         }
       }
+      if (isImageResult(value)) {
+        return {
+          content: [
+            value.image,
+            { type: "text", text: JSON.stringify(value.structuredContent) },
+          ],
+          structuredContent: value.structuredContent,
+        };
+      }
       return {
         content: [{ type: "text", text: JSON.stringify(value) }],
         structuredContent: value as Record<string, unknown>,
@@ -1019,6 +1029,7 @@ export function createZenMcpServer(
   registerPageReadingTools(server, toolDeps);
 
   registerEvidenceTools(server, toolDeps);
+  registerScreenshotTools(server, toolDeps);
 
   /* ------------------------------------------------------------------ *
    * Tab audit, grouping and clipboard

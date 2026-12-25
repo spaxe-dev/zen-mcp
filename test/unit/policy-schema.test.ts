@@ -110,11 +110,7 @@ describe("policy schema strictness", () => {
   });
 
   it("rejects a permanent allow in the top level and in a site rule", () => {
-    for (const id of [
-      "download.write",
-      "browser.internalPages",
-      "screenshot.capture",
-    ]) {
+    for (const id of ["download.write", "browser.internalPages"]) {
       const top = validatePolicy(document({ capabilities: { [id]: "allow" } }));
       assert.equal(top.ok, false);
       if (!top.ok) assert.equal(top.code, "permanent_deny");
@@ -130,6 +126,13 @@ describe("policy schema strictness", () => {
       assert.equal(rule.ok, false);
       if (!rule.ok) assert.equal(rule.code, "permanent_deny");
     }
+  });
+
+  it("accepts an explicit allow for an explicit-only capability", () => {
+    const policy = accepted(
+      document({ mode: "full", capabilities: { "screenshot.capture": "allow" } })
+    );
+    assert.equal(policy.capabilities["screenshot.capture"], "allow");
   });
 
   it("allows permanent deny restrictions", () => {
